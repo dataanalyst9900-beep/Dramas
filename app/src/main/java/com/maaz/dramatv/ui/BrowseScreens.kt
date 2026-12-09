@@ -44,34 +44,69 @@ import com.maaz.dramatv.data.resumeTarget
 // ------------------------------------------------------------------ Dramas (all series)
 
 @Composable
-fun DramasScreen(series: List<Series>, onSeries: (Series) -> Unit) {
+fun DramasScreen(series: List<Series>, onSeries: (Series) -> Unit, onChannels: () -> Unit) {
     val channels by Repo.channels.collectAsState()
+    val dramaChannels = remember(channels) { channels.filter { it.category == "Dramas" } }
     var channelFilter by remember { mutableStateOf<String?>(null) }
-    var sortAz by remember { mutableStateOf(false) }
     val chName = remember(channels) { channels.associate { it.id to it.title } }
-    val list = remember(series, channelFilter, sortAz) {
-        series.filter { channelFilter == null || it.channelId == channelFilter }
-            .let { l -> if (sortAz) l.sortedBy { it.title.lowercase() } else l }
-    }
-    Column(Modifier.fillMaxSize().padding(horizontal = 48.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Txt("All Dramas", 28, bold = true)
-            Spacer(Modifier.width(16.dp))
-            Chip("All channels", channelFilter == null) { channelFilter = null }
-            channels.forEach { ch -> Chip(ch.title, channelFilter == ch.id) { channelFilter = ch.id } }
-            Spacer(Modifier.width(16.dp))
-            Chip(if (sortAz) "A - Z" else "Newest first", true) { sortAz = !sortAz }
-        }
-        Spacer(Modifier.height(14.dp))
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(250.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            contentPadding = PaddingValues(bottom = 40.dp, top = 6.dp),
-        ) {
-            items(list, key = { it.key }) { s ->
-                SeriesCard(s, "${chName[s.channelId] ?: ""} - Ep ${s.newest.episode}", { onSeries(s) }, Modifier.fillMaxWidth())
+    val list = remember(series, channelFilter) { series.filter { channelFilter == null || it.channelId == channelFilter } }
+
+    if (dramaChannels.isEmpty() || series.isEmpty()) {
+        Centered {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Txt("Welcome to MyTV", 34, bold = true)
+                Txt(
+                    if (dramaChannels.isEmpty()) "Add a YouTube drama channel and its dramas will be organised here."
+                    else "No full episodes found yet. Open Channels and press Refresh.",
+                    18, C.sub,
+                )
+                TvButton("Open Channels", onChannels, primary = true)
             }
+        }
+        return
+    }
+    Row(Modifier.fillMaxSize().padding(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        // channels in a column on the left
+        LazyColumn(
+            Modifier.width(260.dp).fillMaxHeight(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = 40.dp),
+        ) {
+            item { Txt("Channels", 22, bold = true, modifier = Modifier.padding(bottom = 6.dp)) }
+            item { ChannelRow("All dramas", series.size, channelFilter == null) { channelFilter = null } }
+            items(dramaChannels, key = { it.id }) { ch ->
+                ChannelRow(ch.title, series.count { it.channelId == ch.id }, channelFilter == ch.id) { channelFilter = ch.id }
+            }
+        }
+        // their dramas, in rows, on the right
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            Txt(if (channelFilter == null) "All Dramas" else (chName[channelFilter] ?: ""), 28, bold = true)
+            Spacer(Modifier.height(12.dp))
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(210.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(bottom = 40.dp, top = 6.dp),
+            ) {
+                items(list, key = { it.key }) { s ->
+                    SeriesCard(s, "Ep ${s.newest.episode}", { onSeries(s) }, Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChannelRow(name: String, count: Int, selected: Boolean, onClick: () -> Unit) {
+    Focusable(onClick, Modifier.fillMaxWidth(), RoundedCornerShape(10.dp)) { f ->
+        Row(
+            Modifier.fillMaxWidth()
+                .background(if (selected) C.accent else if (f) C.surface2 else C.surface)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Txt(name, 17, bold = true, maxLines = 1, modifier = Modifier.weight(1f))
+            Txt("$count", 14, if (selected) C.text else C.sub)
         }
     }
 }

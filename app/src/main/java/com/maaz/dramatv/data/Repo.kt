@@ -61,7 +61,7 @@ object Repo {
             val a = JSONArray(file("videos.json").takeIf { it.exists() }?.readText() ?: "[]")
             videos.value = (0 until a.length()).map { i ->
                 val o = a.getJSONObject(i)
-                Video.create(o.getString("i"), o.getString("c"), o.getString("t"), o.optLong("p"))
+                Video.create(o.getString("i"), o.getString("c"), o.getString("t"), o.optLong("p"), o.optLong("d"))
             }
         } catch (e: Exception) { }
         try {
@@ -113,7 +113,7 @@ object Repo {
     private fun saveVideos() = synchronized(lock) {
         val a = JSONArray()
         videos.value.forEach {
-            a.put(JSONObject().put("i", it.id).put("c", it.channelId).put("t", it.title).put("p", it.published))
+            a.put(JSONObject().put("i", it.id).put("c", it.channelId).put("t", it.title).put("p", it.published).put("d", it.durationSec))
         }
         file("videos.json").writeText(a.toString())
     }
@@ -174,11 +174,15 @@ object Repo {
 
     private fun refreshChannel(ch: Channel, first: Boolean): Int {
         val known = videos.value.filter { it.channelId == ch.id }.map { it.id }.toSet()
-        val fetched = YouTube.fetchVideos(ch, apiKey.value, known, first || known.isEmpty(), YouTube.Trace())
+        val fetched = YouTube.fetchVideos(ch, apiKey.value, known, first || known.isEmpty() || known.size < 150, YouTube.Trace())
         val existing = videos.value.map { it.id }.toHashSet()
         val add = fetched.filter { it.id !in existing }
-        if (add.isNotEmpty()) {
-            videos.value = videos.value + add
+        // older entries saved without a duration get it now, so teasers vs. real episodes are re-judged
+        val upd = fetched.filter { it.durationSec > 0 }.associateBy { it.id }
+        val old = videos.value
+        val needsUpd = old.any { it.durationSec == 0L && upd.containsKey(it.id) }
+        if (add.isNotEmpty() || needsUpd) {
+            videos.value = old.map { v -> if (v.durationSec == 0L) upd[v.id] ?: v else v } + add
             saveVideos()
         }
         return videos.value.count { it.channelId == ch.id }

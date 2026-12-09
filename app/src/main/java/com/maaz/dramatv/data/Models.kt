@@ -21,14 +21,19 @@ data class Video(
     val episode: Int?,
     val isEpisode: Boolean,
     val isTeaser: Boolean = false,
+    val durationSec: Long = 0,
 ) {
     val thumb: String get() = "https://i.ytimg.com/vi/$id/mqdefault.jpg"
     val bigThumb: String get() = "https://i.ytimg.com/vi/$id/sddefault.jpg"
     val groupKey: String get() = "$channelId|$seriesKey"
 
     companion object {
-        fun create(id: String, channelId: String, title: String, published: Long): Video {
+        fun create(id: String, channelId: String, title: String, published: Long, durationSec: Long = 0): Video {
             val p = EpisodeParser.parse(title)
+            // a real episode runs 30+ minutes; anything shorter is a teaser / promo clip
+            val short = durationSec in 1 until MIN_EPISODE_SEC
+            val teaser = p.isTeaser || (short && p.isEpisode)
+            val episode = p.episode
             return Video(
                 id = id,
                 channelId = channelId,
@@ -36,13 +41,16 @@ data class Video(
                 published = published,
                 series = p.series,
                 seriesKey = p.series.lowercase().filter { it.isLetterOrDigit() },
-                episode = p.episode,
-                isEpisode = p.isEpisode,
-                isTeaser = p.isTeaser,
+                episode = episode,
+                isEpisode = p.isEpisode && !short,
+                isTeaser = teaser,
+                durationSec = durationSec,
             )
         }
     }
 }
+
+const val MIN_EPISODE_SEC = 30 * 60L
 
 data class Progress(val pos: Long, val dur: Long, val updated: Long) {
     val fraction: Float get() = if (dur <= 0) 0f else (pos.toFloat() / dur).coerceIn(0f, 1f)
@@ -68,7 +76,7 @@ data class Series(
 fun Series.teaserAfter(v: Video): Video? = v.episode?.let { teasers[it + 1] }
 
 fun buildSeries(videos: List<Video>): List<Series> {
-    val teaserGroups = videos.filter { it.isTeaser && it.episode != null }.groupBy { it.groupKey }
+    val teaserGroups = videos.filter { it.isTeaser }.groupBy { it.groupKey }
     return videos.filter { it.isEpisode && it.episode != null }
         .groupBy { it.groupKey }
         .map { (key, list) ->
@@ -76,10 +84,14 @@ fun buildSeries(videos: List<Video>): List<Series> {
                 .sortedWith(compareBy<Video>({ it.episode }, { it.published }))
                 .distinctBy { it.episode }
             val title = list.groupingBy { it.series }.eachCount().maxByOrNull { it.value }!!.key
-            val teasers = teaserGroups[key].orEmpty()
-                .sortedBy { it.published }
-                .distinctBy { it.episode }
-                .associateBy { it.episode!! }
+            val tl = teaserGroups[key].orEmpty().sortedBy { it.published }
+            val teasers = LinkedHashMap<Int, Video>()
+            tl.filter { it.episode != null }.forEach { teasers.putIfAbsent(it.episode!!, it) }
+            // teaser titled without a number ("Next episode promo"): it previews the episode after the latest one uploaded before it
+            tl.filter { it.episode == null }.forEach { t ->
+                val last = sorted.filter { it.published <= t.published }.maxByOrNull { it.published } ?: return@forEach
+                teasers.putIfAbsent(last.episode!! + 1, t)
+            }
             Series(key, title, list.first().channelId, sorted, teasers)
         }
         .sortedByDescending { it.latestPublished }

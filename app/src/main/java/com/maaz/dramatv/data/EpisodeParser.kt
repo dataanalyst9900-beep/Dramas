@@ -47,7 +47,7 @@ object EpisodeParser {
         val m = epRegex.find(t) ?: urduRegex.find(t)
         val extra = extraRegex.containsMatchIn(t)
         if (m == null) {
-            return Parsed(clean(firstSegment(t)).ifBlank { t }, null, false, false)
+            return Parsed(clean(firstSegment(t)).ifBlank { t }, null, false, teaserRegex.containsMatchIn(t))
         }
         val ep = m.groupValues[1].toIntOrNull()
         var name = clean(firstSegment(t.substring(0, m.range.first)))

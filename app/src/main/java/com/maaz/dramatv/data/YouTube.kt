@@ -211,10 +211,11 @@ object YouTube {
             try {
                 return viaApi(ch, apiKey, known, full)
             } catch (e: Exception) {
-                warning = "API key problem (${e.message}); used other routes (latest ~15 videos only)."
+                warning = "API key problem (${e.message}); used other routes."
                 t.add("API: ${e.message}")
             }
         }
+        // 1) the RSS feed: only ~15 newest videos but with exact dates
         val feeds = if (ch.isPlaylist) {
             listOf("playlist feed" to "https://www.youtube.com/feeds/videos.xml?playlist_id=${ch.id}")
         } else {
@@ -223,31 +224,79 @@ object YouTube {
                 "uploads feed" to "https://www.youtube.com/feeds/videos.xml?playlist_id=UU${ch.id.substring(2)}",
             )
         }
+        var rssList: List<Triple<String, String, Long>> = emptyList()
         for ((label, url) in feeds) {
             try {
                 val list = retry(2) { rss(url).entries }
-                if (list.isNotEmpty()) return list.map { (id, title, pub) -> Video.create(id, ch.id, title, pub) }
+                if (list.isNotEmpty()) { rssList = list; break }
                 t.add("$label: empty")
             } catch (e: Exception) {
                 t.add("$label: ${e.message}")
             }
         }
+        // 2) the channel page + its "load more" calls: the whole catalogue, no API key needed
+        var web: List<Triple<String, String, Long>> = emptyList()
         try {
-            val list = pageVideos(ch)
-            if (list.isNotEmpty()) {
-                if (warning.isBlank()) warning = "Loaded from the channel page (YouTube's feed is failing)."
-                return list
-            }
-            t.add("channel page: no videos found")
+            web = webCatalog(ch, known, full || known.size < 150)
+            if (web.isEmpty()) t.add("channel page: no videos found")
         } catch (e: Exception) {
             t.add("channel page: ${e.message}")
         }
-        throw IOException("Couldn't load videos. Tried: $t")
+        if (web.isEmpty() && rssList.isEmpty()) throw IOException("Couldn't load videos. Tried: $t")
+        if (web.isEmpty() && warning.isBlank()) warning = "Only the latest ~15 videos could be loaded (YouTube page blocked). A free API key fixes this."
+
+        val dates = rssList.associate { it.first to it.third }
+        val oldest = rssList.minOfOrNull { it.third } ?: System.currentTimeMillis()
+        val out = LinkedHashMap<String, Video>()
+        web.forEachIndexed { i, (id, title, dur) ->
+            out[id] = Video.create(id, ch.id, title, dates[id] ?: (oldest - (i + 1) * 6 * 3_600_000L), dur)
+        }
+        for ((id, title, pub) in rssList) if (id !in out) out[id] = Video.create(id, ch.id, title, pub)
+        return out.values.toList()
+    }
+
+    private val tokenRegex = Regex("\"continuationCommand\":\\{\"token\":\"([^\"]+)\"")
+
+    /** Walks the channel's /videos page and its continuation pages. Returns (id, title) newest first. */
+    private fun webCatalog(ch: Channel, known: Set<String>, full: Boolean): List<Triple<String, String, Long>> {
+        val url = if (ch.isPlaylist) "https://www.youtube.com/playlist?list=${ch.id}"
+        else "https://www.youtube.com/playlist?list=UU${ch.id.substring(2)}"
+        val html = retry(2) { http(url) }
+        val key = Regex("\"INNERTUBE_API_KEY\":\"([^\"]+)\"").find(html)?.groupValues?.get(1) ?: "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
+        val ver = Regex("\"INNERTUBE_CONTEXT_CLIENT_VERSION\":\"([^\"]+)\"").find(html)?.groupValues?.get(1) ?: "2.20250101.00.00"
+        val found = LinkedHashMap<String, Pair<String, Long>>()
+        val json = extractJson(html, "ytInitialData") ?: return emptyList()
+        walk(JSONObject(json), found)
+        var token = tokenRegex.findAll(json).lastOrNull()?.groupValues?.get(1)
+        var pages = 0
+        while (token != null && pages < 80) {
+            pages++
+            val body = JSONObject().put(
+                "context",
+                JSONObject().put("client", JSONObject().put("clientName", "WEB").put("clientVersion", ver).put("hl", "en"))
+            ).put("continuation", token).toString()
+            val resp = try {
+                retry(2) { http("https://www.youtube.com/youtubei/v1/browse?key=$key&prettyPrint=false", postJson = body) }
+            } catch (e: Exception) {
+                break // keep what we have
+            }
+            val before = found.size
+            val newIds = LinkedHashMap<String, Pair<String, Long>>()
+            walk(JSONObject(resp), newIds)
+            var anyNew = false
+            for ((id, td) in newIds) { if (id !in found) { found[id] = td; if (id !in known) anyNew = true } }
+            if (found.size == before) break
+            token = tokenRegex.findAll(resp).lastOrNull()?.groupValues?.get(1)
+            if (!full && !anyNew) break
+        }
+        return found.entries.map { Triple(it.key, it.value.first, it.value.second) }
     }
 
     private fun viaApi(ch: Channel, apiKey: String, known: Set<String>, full: Boolean): List<Video> {
         val pid = if (ch.isPlaylist) ch.id else "UU" + ch.id.substring(2)
         val out = ArrayList<Video>()
+        val durs = HashMap<String, Long>()
+        val newIds = ArrayList<String>()
         var token: String? = null
         var pages = 0
         do {
@@ -263,12 +312,29 @@ object YouTube {
                 val vid = sn.getJSONObject("resourceId").getString("videoId")
                 if (vid !in known) newOnPage++
                 out.add(Video.create(vid, ch.id, t, parseDate(sn.optString("publishedAt"))))
+                if (vid !in durs) newIds.add(vid)
             }
             token = j.optString("nextPageToken").ifBlank { null }
             pages++
             if (!full && newOnPage == 0) break
         } while (token != null && pages < 60)
-        return out
+        // durations (ISO 8601, e.g. PT42M10S) decide episode vs. teaser
+        for (chunk in newIds.chunked(50)) {
+            try {
+                val j = JSONObject(http("https://www.googleapis.com/youtube/v3/videos?part=contentDetails&id=${chunk.joinToString(",")}&key=$apiKey"))
+                val a = j.getJSONArray("items")
+                for (i in 0 until a.length()) {
+                    val o = a.getJSONObject(i)
+                    durs[o.getString("id")] = isoSeconds(o.getJSONObject("contentDetails").optString("duration"))
+                }
+            } catch (e: Exception) { }
+        }
+        return out.map { if (durs[it.id] != null && durs[it.id]!! > 0) Video.create(it.id, it.channelId, it.title, it.published, durs[it.id]!!) else it }
+    }
+
+    private fun isoSeconds(d: String): Long {
+        val m = Regex("PT(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+)S)?").find(d) ?: return 0
+        return (m.groupValues[1].toLongOrNull() ?: 0) * 3600 + (m.groupValues[2].toLongOrNull() ?: 0) * 60 + (m.groupValues[3].toLongOrNull() ?: 0)
     }
 
     // ---- last resort: read the video list from the channel's own web page
@@ -303,7 +369,34 @@ object YouTube {
         return o.optString("content")
     }
 
-    private fun walk(n: Any?, out: LinkedHashMap<String, String>) {
+    private val timeRegex = Regex("^(?:(\\d+):)?(\\d{1,2}):(\\d{2})$")
+
+    private fun parseClock(t: String): Long {
+        val m = timeRegex.find(t.trim()) ?: return 0
+        val h = m.groupValues[1].toLongOrNull() ?: 0
+        return h * 3600 + m.groupValues[2].toLong() * 60 + m.groupValues[3].toLong()
+    }
+
+    /** Finds a "12:34" style duration anywhere inside a renderer. */
+    private fun findDuration(n: Any?): Long {
+        when (n) {
+            is JSONObject -> {
+                val ls = n.optString("lengthSeconds")
+                if (ls.isNotBlank()) ls.toLongOrNull()?.let { return it }
+                val keys = n.keys()
+                while (keys.hasNext()) {
+                    val v = n.opt(keys.next())
+                    if (v is String) { val d = parseClock(v); if (d > 0) return d }
+                    else { val d = findDuration(v); if (d > 0) return d }
+                }
+            }
+            is JSONArray -> for (i in 0 until n.length()) { val d = findDuration(n.opt(i)); if (d > 0) return d }
+            is String -> return parseClock(n)
+        }
+        return 0
+    }
+
+    private fun walk(n: Any?, out: LinkedHashMap<String, Pair<String, Long>>) {
         when (n) {
             is JSONObject -> {
                 for (key in listOf("videoRenderer", "playlistVideoRenderer")) {
@@ -311,14 +404,14 @@ object YouTube {
                     if (v != null) {
                         val id = v.optString("videoId")
                         val title = text(v.optJSONObject("title"))
-                        if (id.length == 11 && title.isNotBlank()) out.putIfAbsent(id, title)
+                        if (id.length == 11 && title.isNotBlank() && id !in out) out[id] = title to findDuration(v)
                     }
                 }
                 val l = n.optJSONObject("lockupViewModel")
                 if (l != null && l.optString("contentType").contains("VIDEO")) {
                     val id = l.optString("contentId")
                     val title = text(l.optJSONObject("metadata")?.optJSONObject("lockupMetadataViewModel")?.optJSONObject("title"))
-                    if (id.length == 11 && title.isNotBlank()) out.putIfAbsent(id, title)
+                    if (id.length == 11 && title.isNotBlank() && id !in out) out[id] = title to findDuration(l.optJSONObject("contentImage"))
                 }
                 val keys = n.keys()
                 while (keys.hasNext()) walk(n.opt(keys.next()), out)
@@ -331,10 +424,10 @@ object YouTube {
         val url = if (ch.isPlaylist) "https://www.youtube.com/playlist?list=${ch.id}" else "https://www.youtube.com/channel/${ch.id}/videos"
         val html = http(url)
         val json = extractJson(html, "ytInitialData") ?: return emptyList()
-        val found = LinkedHashMap<String, String>()
+        val found = LinkedHashMap<String, Pair<String, Long>>()
         walk(JSONObject(json), found)
         val now = System.currentTimeMillis()
         // the page lists newest first and gives no exact dates: keep that order with synthetic timestamps
-        return found.entries.mapIndexed { i, (id, title) -> Video.create(id, ch.id, title, now - i * 3_600_000L) }
+        return found.entries.mapIndexed { i, (id, td) -> Video.create(id, ch.id, td.first, now - i * 3_600_000L, td.second) }
     }
 }

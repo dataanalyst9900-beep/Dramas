@@ -36,7 +36,6 @@ import com.maaz.dramatv.data.dramaSeries
 import com.maaz.dramatv.data.teaserAfter
 
 sealed interface Screen {
-    data object Home : Screen
     data object Dramas : Screen
     data object Channels : Screen
     data object Search : Screen
@@ -50,7 +49,7 @@ sealed interface Screen {
 
 @Composable
 fun App() {
-    val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
+    val stack = remember { mutableStateListOf<Screen>(Screen.Dramas) }
     val current = stack.last()
     val videos by Repo.videos.collectAsState()
     val channels by Repo.channels.collectAsState()
@@ -118,7 +117,7 @@ fun App() {
 
     val navSelected: Screen = when (current) {
         is Screen.Vpn, is Screen.Phone -> Screen.Settings
-        is Screen.Detail -> stack.lastOrNull { it is Screen.Home || it is Screen.Dramas || it is Screen.Search } ?: Screen.Home
+        is Screen.Detail -> stack.lastOrNull { it is Screen.Dramas || it is Screen.Search || it is Screen.Category } ?: Screen.Dramas
         else -> current
     }
 
@@ -126,16 +125,8 @@ fun App() {
         TopNav(navSelected, otherCats) { tab(it) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (current) {
-                is Screen.Home -> HomeScreen(
-                    series, videos,
-                    onSeries = { push(Screen.Detail(it.key)) },
-                    onVideo = { playVideo(it) },
-                    onPlaySeries = { s, i -> playSeries(s, i) },
-                    onChannels = { tab(Screen.Channels) },
-                    onPlayQueue = { l, i -> playQueue(l, i) },
-                )
                 is Screen.Category -> CategoryScreen(current.name) { l, i -> playQueue(l, i) }
-                is Screen.Dramas -> DramasScreen(series) { push(Screen.Detail(it.key)) }
+                is Screen.Dramas -> DramasScreen(series, { push(Screen.Detail(it.key)) }, { tab(Screen.Channels) })
                 is Screen.Channels -> ChannelsScreen(series, videos) { push(Screen.Phone) }
                 is Screen.Search -> SearchScreen(series, videos, { push(Screen.Detail(it.key)) }, { playVideo(it) })
                 is Screen.Settings -> SettingsScreen({ push(Screen.Vpn) }, { push(Screen.Phone) })
@@ -162,7 +153,6 @@ private fun TopNav(selected: Screen, cats: List<String>, onSelect: (Screen) -> U
         Txt("TV", 26, C.text, true)
         Spacer(Modifier.width(36.dp))
         listOf<Pair<String, Screen>>(
-            "Home" to Screen.Home,
             "Dramas" to Screen.Dramas,
         ).plus(cats.map { it to Screen.Category(it) }).plus(listOf(
             "Channels" to Screen.Channels,

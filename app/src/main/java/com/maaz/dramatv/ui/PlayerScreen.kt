@@ -13,6 +13,7 @@ import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +25,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -40,7 +43,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -80,6 +86,19 @@ function seekBy(d){try{player.seekTo(player.getCurrentTime()+d,true);}catch(x){}
 function toggle(){try{if(player.getPlayerState()==1){player.pauseVideo();}else{player.playVideo();}}catch(x){}}
 function resume(){try{if(player.getPlayerState()==2){player.playVideo();}}catch(x){}}
 </script></body></html>"""
+
+private const val DESKTOP_UA =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+
+/** Fallback for videos whose owner blocked embedding: the normal YouTube watch page, trimmed to just the video. */
+private const val WEB_POLL = """(function(){
+if(!document.getElementById('mytvcss')){var s=document.createElement('style');s.id='mytvcss';
+s.textContent='body{overflow:hidden!important}ytd-masthead,#masthead-container,#secondary,#below,#related,ytd-merch-shelf-renderer{display:none!important}#movie_player,#player-container-outer,#player-container-inner,#player,#full-bleed-container{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;max-height:100vh!important;z-index:2147483000!important;background:#000}.ytp-chrome-bottom,.ytp-gradient-bottom,.ytp-chrome-top,.ytp-pause-overlay,.ytp-ce-element{display:none!important}video{width:100vw!important;height:100vh!important;left:0!important;top:0!important;object-fit:contain!important}';
+document.head.appendChild(s);}
+var v=document.querySelector('video');if(!v)return '';
+return v.currentTime+','+v.duration+','+(v.paused?2:1)+','+(v.ended?1:0);})()"""
+private const val WEB_TOGGLE = "(function(){var v=document.querySelector('video');if(v){if(v.paused){v.play();}else{v.pause();}}})()"
+private const val WEB_SKIP_AD = "(function(){document.querySelectorAll('.ytp-skip-ad-button,.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button__text').forEach(function(b){b.click();});})()"
 
 /** Receives callbacks from the YouTube IFrame API running inside the WebView. */
 class PlayerBridge(
@@ -187,6 +206,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
     var touch by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
     var flash by remember { mutableStateOf("") }
+    var webMode by remember { mutableStateOf(false) }
     val saveTick = remember { intArrayOf(0) }
     val video = queue[index]
     val handler = remember { Handler(Looper.getMainLooper()) }
@@ -215,6 +235,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
                 }
             },
             onErr = { c ->
+                if (!webMode) { webMode = true; error = null } else
                 error = "This video can't be played inside the app (code $c). The uploader may have blocked embedding, " +
                     "or it is region-locked - try the VPN, or open it in the YouTube app."
                 overlay = true
@@ -238,11 +259,12 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
     }
 
     fun js(code: String) = webView.evaluateJavascript(code, null)
-    fun seek(d: Int) { js("seekBy($d)"); flash = if (d > 0) "+${d}s" else "${d}s" }
-    fun togglePlay() { js("toggle()") }
+    fun seek(d: Int) { if (webMode) js("(function(){var v=document.querySelector('video');if(v)v.currentTime+=($d);})()") else js("seekBy($d)"); flash = if (d > 0) "+${d}s" else "${d}s" }
+    fun togglePlay() { if (webMode) js(WEB_TOGGLE) else js("toggle()") }
     fun next() { if (index + 1 < queue.size) index += 1 else flash = "Last episode" }
     fun prev() { if (index > 0) index -= 1 else flash = "First episode" }
     fun skipAd() {
+        if (webMode) { js(WEB_SKIP_AD); flash = "Skip tapped"; return }
         val x = webView.width * 0.93f
         val y = webView.height * 0.82f
         val t = SystemClock.uptimeMillis()
@@ -288,17 +310,51 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             cur, dur, playing,
         )
     }
-    LaunchedEffect(index) {
+    LaunchedEffect(index, webMode) {
         error = null
         cur = 0.0
         dur = 0.0
         val p = Repo.progress.value[video.id]
         val start = if (p != null && !p.watched && p.pos > 15) (p.pos - 3).toInt() else 0
+        if (webMode) {
+            webView.settings.userAgentString = DESKTOP_UA
+            webView.loadUrl("https://www.youtube.com/watch?v=${video.id}" + if (start > 0) "&t=${start}s" else "")
+            return@LaunchedEffect
+        }
         webView.loadDataWithBaseURL(
             "https://www.youtube.com",
             PLAYER_HTML.replace("__VID__", video.id).replace("__START__", start.toString()),
             "text/html", "utf-8", null,
         )
+    }
+    // web-player fallback: read the <video> element once a second
+    LaunchedEffect(webMode, index) {
+        if (!webMode) return@LaunchedEffect
+        flash = "Using the YouTube web player"
+        var tick = 0
+        var done = false
+        while (true) {
+            delay(1000)
+            webView.evaluateJavascript(WEB_POLL) { r ->
+                val parts = (r ?: "").trim('"').split(",")
+                if (parts.size >= 4) {
+                    val c = parts[0].toDoubleOrNull() ?: 0.0
+                    val d = parts[1].toDoubleOrNull()?.takeIf { !it.isNaN() && !it.isInfinite() } ?: 0.0
+                    cur = c
+                    dur = d
+                    playing = parts[2] == "1"
+                    if (parts[2] == "1" && c > 5 && d > 60 && !queue[index].isTeaser) {
+                        tick++
+                        if (tick % 10 == 0) Repo.saveProgress(queue[index].id, c.toLong(), d.toLong())
+                    }
+                    if (parts[3] == "1" && !done) {
+                        done = true
+                        if (!queue[index].isTeaser) Repo.saveProgress(queue[index].id, d.toLong(), d.toLong())
+                        if (index + 1 < queue.size) index += 1 else { playing = false; overlay = true }
+                    }
+                }
+            }
+        }
     }
     LaunchedEffect(overlay, touch, playing) {
         if (overlay && playing && error == null) {
@@ -382,34 +438,96 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
         if (overlay) {
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xEE000000))))
-                    .padding(horizontal = 56.dp, vertical = 26.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000), Color(0xF2000000))))
+                    .padding(start = 64.dp, end = 64.dp, top = 60.dp, bottom = 30.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Txt(if (video.isEpisode || video.isTeaser) video.series else video.title, 28, bold = true, maxLines = 1)
+                Txt(if (video.isEpisode || video.isTeaser) video.series else video.title, 32, bold = true, maxLines = 1)
                 Txt(
                     (if (video.isTeaser) "TEASER for Episode ${video.episode} - up next  -  " else if (video.episode != null) "Episode ${video.episode}  -  " else "") + "${index + 1} of ${queue.size} in queue",
-                    15, C.sub,
+                    16, C.sub,
                 )
-                ProgressBar(if (dur > 0) (cur / dur).toFloat() else 0f)
-                Row(Modifier.fillMaxWidth()) {
-                    Txt(fmt(cur), 14, C.sub)
-                    Spacer(Modifier.weight(1f))
-                    Txt(fmt(dur), 14, C.sub)
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Txt(fmt(cur), 15, C.text)
+                    Box(Modifier.weight(1f)) { ProgressBar(if (dur > 0) (cur / dur).toFloat() else 0f) }
+                    Txt(fmt(dur), 15, C.sub)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (video.isTeaser) TvButton("Skip teaser", { next() })
-                    TvButton("Prev", { prev() })
-                    TvButton("-10s", { seek(-10) })
-                    TvButton(if (playing) "Pause" else "Play", { togglePlay() }, primary = true, focusRequester = playFr)
-                    TvButton("+10s", { seek(10) })
-                    TvButton("Next", { next() })
-                    Spacer(Modifier.width(18.dp))
-                    TvButton("Skip Ad", { skipAd() })
-                    TvButton("YouTube app", { openYoutube() })
-                    TvButton("Close", onExit)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Start) {
+                        if (video.isTeaser) PillBtn("Skip teaser") { next() }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RoundBtn("prev", 54, { prev() })
+                        RoundBtn("back", 54, { seek(-10) })
+                        RoundBtn(if (playing) "pause" else "play", 74, { togglePlay() }, playFr)
+                        RoundBtn("fwd", 54, { seek(10) })
+                        RoundBtn("next", 54, { next() })
+                    }
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                        PillBtn("Skip Ad") { skipAd() }
+                        PillBtn("YouTube app") { openYoutube() }
+                        PillBtn("Close") { onExit() }
+                    }
                 }
-                Spacer(Modifier.height(2.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PillBtn(label: String, onClick: () -> Unit) {
+    Focusable(onClick, shape = RoundedCornerShape(50)) { f ->
+        Box(
+            Modifier.background(if (f) Color.White else Color(0x40FFFFFF)).padding(horizontal = 20.dp, vertical = 11.dp),
+            contentAlignment = Alignment.Center,
+        ) { Txt(label, 16, if (f) Color.Black else Color.White, true, maxLines = 1) }
+    }
+}
+
+/** Round transport button with a drawn icon (no icon fonts needed on the TV). */
+@Composable
+private fun RoundBtn(kind: String, dia: Int, onClick: () -> Unit, focusRequester: FocusRequester? = null) {
+    Focusable(onClick, Modifier.size(dia.dp), CircleShape, focusRequester) { f ->
+        val ink = if (f) Color.Black else Color.White
+        Box(
+            Modifier.fillMaxSize().background(if (f) Color.White else if (kind == "play" || kind == "pause") C.accent else Color(0x40FFFFFF)),
+            contentAlignment = Alignment.Center,
+        ) {
+            val seekIcon = kind == "back" || kind == "fwd"
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Canvas(Modifier.size((dia * (if (seekIcon) 0.34f else 0.40f)).dp)) {
+                    val w = size.width
+                    val h = size.height
+                    fun tri(x0: Float, x1: Float) = Path().apply {
+                        if (x1 > x0) { moveTo(x0, 0f); lineTo(x1, h / 2); lineTo(x0, h) } else { moveTo(x0, 0f); lineTo(x1, h / 2); lineTo(x0, h) }
+                        close()
+                    }
+                    when (kind) {
+                        "play" -> drawPath(tri(w * 0.15f, w), ink)
+                        "pause" -> {
+                            drawRect(ink, Offset(w * 0.12f, 0f), Size(w * 0.28f, h))
+                            drawRect(ink, Offset(w * 0.60f, 0f), Size(w * 0.28f, h))
+                        }
+                        "next" -> {
+                            drawPath(tri(0f, w * 0.78f), ink)
+                            drawRect(ink, Offset(w * 0.84f, 0f), Size(w * 0.16f, h))
+                        }
+                        "prev" -> {
+                            drawPath(tri(w, w * 0.22f), ink)
+                            drawRect(ink, Offset(0f, 0f), Size(w * 0.16f, h))
+                        }
+                        "fwd" -> {
+                            drawPath(tri(0f, w * 0.5f), ink)
+                            drawPath(tri(w * 0.5f, w), ink)
+                        }
+                        "back" -> {
+                            drawPath(tri(w * 0.5f, 0f), ink)
+                            drawPath(tri(w, w * 0.5f), ink)
+                        }
+                    }
+                }
+                if (seekIcon) Txt("10s", 11, ink, true)
             }
         }
     }
