@@ -377,21 +377,28 @@ object YouTube {
         return h * 3600 + m.groupValues[2].toLong() * 60 + m.groupValues[3].toLong()
     }
 
-    /** Finds a "12:34" style duration anywhere inside a renderer. */
-    private fun findDuration(n: Any?): Long {
+    /** Duration in seconds from the specific fields YouTube uses (never from random text). */
+    private fun videoDuration(v: JSONObject): Long {
+        v.optString("lengthSeconds").toLongOrNull()?.let { return it }
+        parseClock(v.optJSONObject("lengthText")?.optString("simpleText") ?: "").let { if (it > 0) return it }
+        val ov = v.optJSONArray("thumbnailOverlays")
+        if (ov != null) for (i in 0 until ov.length()) {
+            val t = ov.optJSONObject(i)?.optJSONObject("thumbnailOverlayTimeStatusRenderer")?.optJSONObject("text")?.optString("simpleText")
+            if (t != null) parseClock(t).let { if (it > 0) return it }
+        }
+        return 0
+    }
+
+    /** New-style lockup cards: the length is a badge text like "42:10" inside the thumbnail overlays. */
+    private fun lockupDuration(n: Any?): Long {
         when (n) {
             is JSONObject -> {
-                val ls = n.optString("lengthSeconds")
-                if (ls.isNotBlank()) ls.toLongOrNull()?.let { return it }
+                val badge = n.optJSONObject("thumbnailBadgeViewModel")
+                if (badge != null) parseClock(badge.optString("text")).let { if (it > 0) return it }
                 val keys = n.keys()
-                while (keys.hasNext()) {
-                    val v = n.opt(keys.next())
-                    if (v is String) { val d = parseClock(v); if (d > 0) return d }
-                    else { val d = findDuration(v); if (d > 0) return d }
-                }
+                while (keys.hasNext()) { val d = lockupDuration(n.opt(keys.next())); if (d > 0) return d }
             }
-            is JSONArray -> for (i in 0 until n.length()) { val d = findDuration(n.opt(i)); if (d > 0) return d }
-            is String -> return parseClock(n)
+            is JSONArray -> for (i in 0 until n.length()) { val d = lockupDuration(n.opt(i)); if (d > 0) return d }
         }
         return 0
     }
@@ -404,14 +411,14 @@ object YouTube {
                     if (v != null) {
                         val id = v.optString("videoId")
                         val title = text(v.optJSONObject("title"))
-                        if (id.length == 11 && title.isNotBlank() && id !in out) out[id] = title to findDuration(v)
+                        if (id.length == 11 && title.isNotBlank() && id !in out) out[id] = title to videoDuration(v)
                     }
                 }
                 val l = n.optJSONObject("lockupViewModel")
                 if (l != null && l.optString("contentType").contains("VIDEO")) {
                     val id = l.optString("contentId")
                     val title = text(l.optJSONObject("metadata")?.optJSONObject("lockupMetadataViewModel")?.optJSONObject("title"))
-                    if (id.length == 11 && title.isNotBlank() && id !in out) out[id] = title to findDuration(l.optJSONObject("contentImage"))
+                    if (id.length == 11 && title.isNotBlank() && id !in out) out[id] = title to lockupDuration(l.optJSONObject("contentImage"))
                 }
                 val keys = n.keys()
                 while (keys.hasNext()) walk(n.opt(keys.next()), out)

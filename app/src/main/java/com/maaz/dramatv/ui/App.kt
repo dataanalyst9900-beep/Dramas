@@ -12,6 +12,8 @@ import androidx.compose.ui.platform.LocalContext
 import com.maaz.dramatv.net.Remote
 import com.maaz.dramatv.net.RemoteCmd
 import com.maaz.dramatv.net.VpnManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +26,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -108,7 +112,11 @@ fun App() {
 
     fun playQueue(list: List<Video>, i: Int) { push(Screen.Player(list.map { it.id }, i)) }
 
+    var confirmExit by remember { mutableStateOf(false) }
     BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }
+    // on the first screen, Back asks before closing so it can't close the app by accident
+    BackHandler(enabled = stack.size == 1 && !confirmExit) { confirmExit = true }
+    BackHandler(enabled = confirmExit) { confirmExit = false }
 
     if (current is Screen.Player) {
         PlayerScreen(current.queue, current.index) { stack.removeAt(stack.lastIndex) }
@@ -121,6 +129,7 @@ fun App() {
         else -> current
     }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         TopNav(navSelected, otherCats) { tab(it) }
         UpdateBanner()
@@ -139,6 +148,32 @@ fun App() {
                     else Centered { Txt("This drama is no longer in your library", 20, C.sub) }
                 }
                 is Screen.Player -> {}
+            }
+        }
+    }
+    if (confirmExit) {
+        ExitDialog(onStay = { confirmExit = false }, onExit = { (ctx as? Activity)?.finish() })
+    }
+    }
+}
+
+@Composable
+private fun ExitDialog(onStay: () -> Unit, onExit: () -> Unit) {
+    val stayFr = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { try { stayFr.requestFocus() } catch (e: Exception) { } }
+    Box(
+        Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xCC000000)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.background(C.surface, androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(32.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Txt("Close MyTV?", 28, bold = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                TvButton("Stay", onStay, primary = true, focusRequester = stayFr)
+                TvButton("Close app", onExit)
             }
         }
     }

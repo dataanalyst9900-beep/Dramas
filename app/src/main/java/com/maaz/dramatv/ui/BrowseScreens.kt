@@ -65,10 +65,10 @@ fun DramasScreen(series: List<Series>, onSeries: (Series) -> Unit, onChannels: (
         }
         return
     }
-    Row(Modifier.fillMaxSize().padding(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+    Row(Modifier.fillMaxSize().padding(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
         // channels in a column on the left
         LazyColumn(
-            Modifier.width(260.dp).fillMaxHeight(),
+            Modifier.width(140.dp).fillMaxHeight(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(bottom = 40.dp),
         ) {
@@ -82,14 +82,25 @@ fun DramasScreen(series: List<Series>, onSeries: (Series) -> Unit, onChannels: (
         Column(Modifier.weight(1f).fillMaxHeight()) {
             Txt(if (channelFilter == null) "All Dramas" else (chName[channelFilter] ?: ""), 28, bold = true)
             Spacer(Modifier.height(12.dp))
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(210.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(bottom = 40.dp, top = 6.dp),
             ) {
                 items(list, key = { it.key }) { s ->
-                    SeriesCard(s, "Ep ${s.newest.episode}", { onSeries(s) }, Modifier.fillMaxWidth())
+                    Focusable({ onSeries(s) }, Modifier.fillMaxWidth(), RoundedCornerShape(12.dp)) { f ->
+                        Row(
+                            Modifier.fillMaxWidth().background(if (f) C.surface2 else C.surface).padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            Img(s.thumb, Modifier.width(168.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)))
+                            Column(Modifier.weight(1f)) {
+                                Txt(s.title, 22, bold = true, maxLines = 2)
+                                Txt("Latest: Episode ${s.newest.episode}", 16, C.accent, true)
+                                Txt("${s.episodes.size} episodes" + (chName[s.channelId]?.let { "  -  $it" } ?: ""), 14, C.sub)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -102,11 +113,13 @@ private fun ChannelRow(name: String, count: Int, selected: Boolean, onClick: () 
         Row(
             Modifier.fillMaxWidth()
                 .background(if (selected) C.accent else if (f) C.surface2 else C.surface)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Txt(name, 17, bold = true, maxLines = 1, modifier = Modifier.weight(1f))
-            Txt("$count", 14, if (selected) C.text else C.sub)
+            Column(Modifier.weight(1f)) {
+                Txt(name, 15, bold = true)
+                Txt("$count dramas", 12, if (selected) C.text else C.sub)
+            }
         }
     }
 }
@@ -117,57 +130,51 @@ private fun ChannelRow(name: String, count: Int, selected: Boolean, onClick: () 
 fun DetailScreen(s: Series, channelName: String, onPlay: (Series, Int) -> Unit) {
     val progress by Repo.progress.collectAsState()
     val favs by Repo.favorites.collectAsState()
-    var newestFirst by remember { mutableStateOf(false) }
+    var newestFirst by remember { mutableStateOf(true) }
     val (resumeEp, hasHistory) = remember(s, progress) { s.resumeTarget(progress) }
     val eps = remember(s, newestFirst) { if (newestFirst) s.episodes.reversed() else s.episodes }
     val inList = s.key in favs
     val watchedCount = s.episodes.count { progress[it.id]?.watched == true }
 
-    Row(Modifier.fillMaxSize().padding(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-        Column(Modifier.width(380.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxSize().padding(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        Column(Modifier.width(220.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Img(s.bigThumb, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)))
-            Txt(s.title, 30, bold = true, maxLines = 3)
-            Txt("$channelName", 16, C.sub)
-            Txt("${s.episodes.size} episodes  -  $watchedCount watched", 15, C.sub)
-            Spacer(Modifier.height(6.dp))
-            TvButton(
-                if (hasHistory) "Resume Ep ${resumeEp.episode}" else "Play Ep ${resumeEp.episode}",
-                { onPlay(s, s.episodes.indexOf(resumeEp)) },
-                primary = true,
-            )
-            TvButton("Start from Ep ${s.first.episode}", { onPlay(s, 0) })
-            TvButton(if (inList) "In My List  (remove)" else "+ Add to My List", { Repo.toggleFavorite(s.key) })
-            TvButton(if (newestFirst) "Order: newest first" else "Order: oldest first", { newestFirst = !newestFirst })
+            Txt(s.title, 24, bold = true)
+            Txt("$channelName", 14, C.sub)
+            Txt("${s.episodes.size} episodes  -  $watchedCount watched", 13, C.sub)
+            Spacer(Modifier.height(4.dp))
+            TvButton("Play latest (Ep ${s.newest.episode})", { onPlay(s, s.episodes.size - 1) }, Modifier.fillMaxWidth(), primary = true)
+            if (hasHistory && resumeEp.id != s.newest.id) {
+                TvButton("Resume Ep ${resumeEp.episode}", { onPlay(s, s.episodes.indexOf(resumeEp)) }, Modifier.fillMaxWidth())
+            }
+            TvButton("From Ep ${s.first.episode}", { onPlay(s, 0) }, Modifier.fillMaxWidth())
+            TvButton(if (inList) "In My List" else "+ My List", { Repo.toggleFavorite(s.key) }, Modifier.fillMaxWidth())
+            TvButton(if (newestFirst) "Newest first" else "Oldest first", { newestFirst = !newestFirst }, Modifier.fillMaxWidth())
         }
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(210.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(bottom = 40.dp, top = 6.dp),
             modifier = Modifier.weight(1f),
         ) {
             items(eps, key = { it.id }) { v ->
                 val p = progress[v.id]
-                Column {
-                    Focusable({ onPlay(s, s.episodes.indexOf(v)) }, Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-                        Img(v.thumb, Modifier.fillMaxSize())
-                        Box(
-                            Modifier.align(Alignment.TopStart).padding(8.dp)
-                                .background(Color(0xCC000000), RoundedCornerShape(4.dp))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) { Txt("EP ${v.episode}", 14, bold = true) }
-                        if (p?.watched == true) {
-                            Box(
-                                Modifier.align(Alignment.TopEnd).padding(8.dp)
-                                    .background(C.accent, RoundedCornerShape(4.dp))
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                            ) { Txt("WATCHED", 11, bold = true) }
-                        } else if (p != null) {
-                            ProgressBar(p.fraction, Modifier.align(Alignment.BottomStart))
+                Focusable({ onPlay(s, s.episodes.indexOf(v)) }, Modifier.fillMaxWidth(), RoundedCornerShape(12.dp)) { f ->
+                    Row(
+                        Modifier.fillMaxWidth().background(if (f) C.surface2 else C.surface).padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Box(Modifier.width(190.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))) {
+                            Img(v.thumb, Modifier.fillMaxSize())
+                            if (p != null && p.watched != true) ProgressBar(p.fraction, Modifier.align(Alignment.BottomStart))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Txt("Episode ${v.episode}", 20, bold = true)
+                            Txt(v.title, 13, C.sub, maxLines = 2)
+                            if (p?.watched == true) Txt("WATCHED", 12, C.accent, true)
+                            else if (p != null) Txt("Resume at ${(p.pos / 60)} min", 12, C.accent, true)
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Txt(v.title, 13, C.sub, maxLines = 2)
                 }
             }
         }

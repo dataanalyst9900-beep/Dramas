@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.net.VpnService
 import android.net.Uri
+import android.view.SurfaceView
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -57,7 +59,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.maaz.dramatv.data.Repo
 import com.maaz.dramatv.data.Video
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.maaz.dramatv.net.BlockingClient
+import com.maaz.dramatv.net.Extractor
+import com.maaz.dramatv.net.STREAM_UA
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.maaz.dramatv.net.NowPlaying
 import com.maaz.dramatv.net.QuietChromeClient
 import com.maaz.dramatv.net.Remote
@@ -207,6 +221,13 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
     var error by remember { mutableStateOf<String?>(null) }
     var flash by remember { mutableStateOf("") }
     var webMode by remember { mutableStateOf(false) }
+    var nativeMode by remember { mutableStateOf(true) }   // built-in ExoPlayer first, web players only as fallback
+    var loading by remember { mutableStateOf(true) }
+    var aspect by remember { mutableStateOf(16f / 9f) }
+    val exo = remember {
+        ExoPlayer.Builder(ctx).build().also { it.playWhenReady = true }
+    }
+    val surface = remember { SurfaceView(ctx).also { exo.setVideoSurfaceView(it) } }
     val saveTick = remember { intArrayOf(0) }
     val video = queue[index]
     val handler = remember { Handler(Looper.getMainLooper()) }
@@ -259,11 +280,12 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
     }
 
     fun js(code: String) = webView.evaluateJavascript(code, null)
-    fun seek(d: Int) { if (webMode) js("(function(){var v=document.querySelector('video');if(v)v.currentTime+=($d);})()") else js("seekBy($d)"); flash = if (d > 0) "+${d}s" else "${d}s" }
-    fun togglePlay() { if (webMode) js(WEB_TOGGLE) else js("toggle()") }
+    fun seek(d: Int) { if (nativeMode) exo.seekTo((exo.currentPosition + d * 1000L).coerceAtLeast(0)) else if (webMode) js("(function(){var v=document.querySelector('video');if(v)v.currentTime+=($d);})()") else js("seekBy($d)"); flash = if (d > 0) "+${d}s" else "${d}s" }
+    fun togglePlay() { if (nativeMode) { if (exo.isPlaying) exo.pause() else exo.play() } else if (webMode) js(WEB_TOGGLE) else js("toggle()") }
     fun next() { if (index + 1 < queue.size) index += 1 else flash = "Last episode" }
     fun prev() { if (index > 0) index -= 1 else flash = "First episode" }
     fun skipAd() {
+        if (nativeMode) { flash = "No ads in this player"; return }
         if (webMode) { js(WEB_SKIP_AD); flash = "Skip tapped"; return }
         val x = webView.width * 0.93f
         val y = webView.height * 0.82f
@@ -310,12 +332,32 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             cur, dur, playing,
         )
     }
-    LaunchedEffect(index, webMode) {
+    LaunchedEffect(index, webMode, nativeMode) {
         error = null
         cur = 0.0
         dur = 0.0
         val p = Repo.progress.value[video.id]
         val start = if (p != null && !p.watched && p.pos > 15) (p.pos - 3).toInt() else 0
+        if (nativeMode) {
+            loading = true
+            exo.stop()
+            val r = try {
+                withContext(Dispatchers.IO) { Extractor.resolve(video.id) }
+            } catch (e: Exception) {
+                null
+            }
+            if (r == null) { nativeMode = false; return@LaunchedEffect }   // fall back to the web players
+            val http = DefaultHttpDataSource.Factory().setUserAgent(STREAM_UA).setAllowCrossProtocolRedirects(true)
+            val f = ProgressiveMediaSource.Factory(http)
+            val vs = f.createMediaSource(MediaItem.fromUri(r.video))
+            exo.setMediaSource(if (r.audio != null) MergingMediaSource(vs, f.createMediaSource(MediaItem.fromUri(r.audio))) else vs)
+            exo.prepare()
+            if (start > 0) exo.seekTo(start * 1000L)
+            exo.play()
+            loading = false
+            return@LaunchedEffect
+        }
+        webView.stopLoading()
         if (webMode) {
             webView.settings.userAgentString = DESKTOP_UA
             webView.loadUrl("https://www.youtube.com/watch?v=${video.id}" + if (start > 0) "&t=${start}s" else "")
@@ -327,9 +369,44 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             "text/html", "utf-8", null,
         )
     }
+    // built-in player: listeners and a 0.5 s progress poll
+    DisposableEffect(exo) {
+        val l = object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_ENDED && nativeMode) {
+                    if (!queue[index].isTeaser) Repo.saveProgress(queue[index].id, dur.toLong(), dur.toLong())
+                    if (index + 1 < queue.size) index += 1 else { playing = false; overlay = true }
+                }
+            }
+            override fun onIsPlayingChanged(isPlaying: Boolean) { if (nativeMode) playing = isPlaying }
+            override fun onVideoSizeChanged(v: VideoSize) {
+                if (v.width > 0 && v.height > 0) aspect = v.width * v.pixelWidthHeightRatio / v.height
+            }
+            override fun onPlayerError(e: PlaybackException) {
+                // a stream address that stopped working: try the web players instead
+                nativeMode = false
+            }
+        }
+        exo.addListener(l)
+        onDispose { exo.removeListener(l); exo.release() }
+    }
+    LaunchedEffect(nativeMode, index) {
+        if (!nativeMode) return@LaunchedEffect
+        var tick = 0
+        while (true) {
+            delay(500)
+            cur = exo.currentPosition / 1000.0
+            val d = exo.duration
+            dur = if (d > 0) d / 1000.0 else 0.0
+            if (exo.isPlaying && cur > 5 && dur > 60 && !queue[index].isTeaser) {
+                tick++
+                if (tick % 20 == 0) Repo.saveProgress(queue[index].id, cur.toLong(), dur.toLong())
+            }
+        }
+    }
     // web-player fallback: read the <video> element once a second
-    LaunchedEffect(webMode, index) {
-        if (!webMode) return@LaunchedEffect
+    LaunchedEffect(webMode, index, nativeMode) {
+        if (!webMode || nativeMode) return@LaunchedEffect
         flash = "Using the YouTube web player"
         var tick = 0
         var done = false
@@ -408,7 +485,14 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
                 }
             }
     ) {
-        AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
+        if (nativeMode) {
+            AndroidView(factory = { surface }, modifier = Modifier.align(Alignment.Center).fillMaxWidth().aspectRatio(aspect))
+            if (loading) {
+                Box(Modifier.align(Alignment.Center)) { Txt("Loading video...", 24, C.sub, true) }
+            }
+        } else {
+            AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
+        }
 
         if (flash.isNotEmpty()) {
             Box(

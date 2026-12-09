@@ -101,3 +101,9 @@ Player: OK = play/pause + controls, Left/Right = -/+10 s, Up/Down = show control
   the player. All other channels play normally without VPN. Only playback goes through the VPN; refreshing channel lists does not.
 - If a channel will not load, the error message now lists what was tried. A free YouTube Data API key (Settings) makes loading
   the most reliable.
+
+## Playback
+
+Videos play in a built-in ExoPlayer using stream addresses found by NewPipe Extractor (open source). If that fails, the app falls back
+to YouTube's embedded player, then to the normal YouTube watch page. The built-in player shows no YouTube ads; whether that is
+acceptable under YouTube's terms is your call as the user of your own app.
