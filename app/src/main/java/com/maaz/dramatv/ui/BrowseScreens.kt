@@ -159,7 +159,7 @@ fun DetailScreen(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Txt("Episodes", 24, bold = true)
-                Chip(if (newestFirst) "Newest first" else "Oldest first") { newestFirst = !newestFirst }
+                Chip(if (newestFirst) "Newest first" else "Oldest first", false) { newestFirst = !newestFirst }
             }
         }
         items(eps, key = { it.id }) { v ->
