@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.viewinterop.AndroidView
 import com.maaz.dramatv.data.Repo
 import com.maaz.dramatv.data.Video
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -819,7 +820,7 @@ private fun NfIcon(kind: String, dia: androidx.compose.ui.unit.Dp, ink: Color) {
                     drawRect(ink, Offset(w * 0.78f, h * 0.1f), Size(w * 0.14f, h * 0.8f))
                 }
                 "fwd" -> drawSeekArc(ink)
-                "back" -> androidx.compose.ui.graphics.drawscope.scale(-1f, 1f, Offset(w / 2, h / 2)) { drawSeekArc(ink) }
+                "back" -> scale(-1f, 1f, Offset(w / 2, h / 2)) { drawSeekArc(ink) }
             }
         }
         if (kind == "back" || kind == "fwd") Txt("10", 11, ink, true)

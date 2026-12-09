@@ -149,7 +149,7 @@ object VpnManager {
             val ports = (listOf(m.groupValues[3]) + listOf("51820", "443", "4500", "500", "1224", "88")).distinct()
             for ((n, p) in ports.withIndex()) {
                 progress("Trying UDP port $p  (${n + 1}/${ports.size})...")
-                val c = conf.replaceFirst(re) { "${it.groupValues[1]}${it.groupValues[2]}:$p" }
+                val c = re.replace(conf) { "${it.groupValues[1]}${it.groupValues[2]}:$p" }
                 try { backend?.setState(tunnel, Tunnel.State.DOWN, null) } catch (e: Throwable) { }
                 connect(ctx, c, perApp)
                 if (!awaitConnected(8000)) continue
