@@ -54,6 +54,8 @@ fun SettingsScreen(onVpn: () -> Unit, onPhone: () -> Unit) {
     ) {
         Txt("Settings", 28, bold = true)
 
+        UpdateSection()
+
         Section("Ad blocker") {
             Txt(
                 "Blocks third-party ad networks and trackers for everything this app loads. " +

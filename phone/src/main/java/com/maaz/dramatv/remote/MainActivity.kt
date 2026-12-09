@@ -84,15 +84,20 @@ fun RemoteApp() {
         mutableStateOf(prefs.getString("host", null)?.let { Conn(it, prefs.getString("pin", "") ?: "") })
     }
     val c = conn
-    if (c == null) {
-        ConnectScreen { nc ->
-            prefs.edit().putString("host", nc.host).putString("pin", nc.pin).apply()
-            conn = nc
-        }
-    } else {
-        MainScaffold(c) {
-            prefs.edit().clear().apply()
-            conn = null
+    Column(Modifier.fillMaxSize()) {
+        UpdateBanner()
+        Box(Modifier.weight(1f)) {
+            if (c == null) {
+                ConnectScreen { nc ->
+                    prefs.edit().putString("host", nc.host).putString("pin", nc.pin).apply()
+                    conn = nc
+                }
+            } else {
+                MainScaffold(c) {
+                    prefs.edit().clear().apply()
+                    conn = null
+                }
+            }
         }
     }
 }

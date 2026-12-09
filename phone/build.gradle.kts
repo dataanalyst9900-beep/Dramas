@@ -12,9 +12,21 @@ android {
         applicationId = "com.maaz.mytv.remote"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        // every GitHub Actions run has a higher number, which is how the in-app updater knows a build is newer
+        val buildNo = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+        versionCode = buildNo
+        versionName = "1.$buildNo"
     }
+    // one fixed key for every build, so a new APK can install over the old one
+    signingConfigs {
+        getByName("debug") {
+            storeFile = rootProject.file("signing/mytv.jks")
+            storePassword = "mytvmytv"
+            keyAlias = "mytv"
+            keyPassword = "mytvmytv"
+        }
+    }
+
     buildTypes {
         release { isMinifyEnabled = false }
     }

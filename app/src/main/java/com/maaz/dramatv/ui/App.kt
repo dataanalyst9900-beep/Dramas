@@ -123,6 +123,7 @@ fun App() {
 
     Column(Modifier.fillMaxSize()) {
         TopNav(navSelected, otherCats) { tab(it) }
+        UpdateBanner()
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (current) {
                 is Screen.Category -> CategoryScreen(current.name) { l, i -> playQueue(l, i) }
