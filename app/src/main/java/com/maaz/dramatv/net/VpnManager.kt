@@ -42,6 +42,14 @@ object VpnManager {
         }
     }
 
+    /** "sent 1.2 KB, received 0 B" for the tunnel: received = 0 means the server never answered (handshake failed). */
+    fun traffic(): String = try {
+        val st = backend?.getStatistics(tunnel)
+        if (st == null) "no tunnel" else "sent ${st.totalTx()} B, received ${st.totalRx()} B"
+    } catch (e: Throwable) { "unknown" }
+
+    fun receivedBytes(): Long = try { backend?.getStatistics(tunnel)?.totalRx() ?: 0L } catch (e: Throwable) { 0L }
+
     /** The country the TV's normal (non-VPN) connection leaves from, so a VPN that exits in the same country can be spotted. */
     suspend fun homeCountry(ctx: Context): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         try {

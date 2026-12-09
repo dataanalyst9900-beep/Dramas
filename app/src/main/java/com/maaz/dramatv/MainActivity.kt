@@ -18,6 +18,12 @@ import com.maaz.dramatv.ui.C
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // keep the last crash so the next launch can show what went wrong
+        val old = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            try { java.io.File(filesDir, "crash.txt").writeText(android.util.Log.getStackTraceString(e).take(3500)) } catch (x: Exception) { }
+            old?.uncaughtException(t, e)
+        }
         Repo.init(this)
         RemoteHost.start(this)
         Remote.keySink = { code -> runOnUiThread { handleRemoteKey(code) } }

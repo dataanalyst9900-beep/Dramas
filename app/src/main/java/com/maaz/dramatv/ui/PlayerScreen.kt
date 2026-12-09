@@ -196,8 +196,9 @@ fun PlayerScreen(queueIds: List<String>, startIndex: Int, onExit: () -> Unit) {
             val loc = VpnManager.waitForTraffic(20000)
             if (loc == null) {
                 phase = "failed"; canContinue = true
-                msg = "The VPN says connected but no data passes through it. The server may be full or the config expired - " +
-                    "create a fresh WireGuard config in Proton for a different server and import it (Settings > VPN)."
+                msg = "The VPN says connected but no data passes through it (" + VpnManager.traffic() + "). " +
+                    (if (VpnManager.receivedBytes() == 0L) "The server never answered, which usually means your internet provider blocks WireGuard or the server is down. " else "") +
+                    "Create a fresh WireGuard config in Proton for another server (or try another network such as a phone hotspot) and import it in Settings > VPN."
                 return
             }
             val home = VpnManager.homeCountry(ctx)
@@ -435,7 +436,9 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             var failure: Throwable? = null
             val r = try {
                 withContext(Dispatchers.IO) { Extractor.resolve(video.id) }
-            } catch (e: Exception) {
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {       // includes linkage errors from the extractor library, which must never crash the app
                 failure = e
                 null
             }

@@ -182,7 +182,8 @@ fun VpnScreen(onPhone: () -> Unit) {
                     warpScope.launch {
                         val r = VpnManager.probe()
                         val home = VpnManager.homeCountry(ctx)
-                        testMsg = if (r == null) "Nothing got through. Connect the VPN first; if it is connected, the server or config is dead - make a new one."
+                        testMsg = if (r == null) "Nothing got through (" + VpnManager.traffic() + "). Received 0 B means the server never answered: " +
+                            "your provider may block WireGuard, or the server/config is dead - try a hotspot or a new config."
                         else "MyTV currently appears from: $r" + (home?.let { "   (your normal connection: $it)" } ?: "") +
                             (if (home != null && home == VpnManager.exitCountry) "\nThis is the SAME country, so this VPN will not unblock anything. Use a config for another country." else "")
                     }

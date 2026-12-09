@@ -41,8 +41,22 @@ object YouTube {
 
     // ------------------------------------------------------------------ HTTP
 
+    /** Set at start-up; lets channel look-ups skip the VPN (listing videos is never country-locked, and a dead VPN would break it). */
+    @Volatile var ctx: android.content.Context? = null
+
+    private fun plainNetwork(): android.net.Network? = try {
+        val cm = ctx?.getSystemService(android.net.ConnectivityManager::class.java)
+        if (cm == null || cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) != true) null
+        else cm.allNetworks.firstOrNull { n ->
+            val c = cm.getNetworkCapabilities(n)
+            c != null && c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                !c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)
+        }
+    } catch (e: Exception) { null }
+
     private fun http(url: String, ua: String = UA_DESKTOP, postJson: String? = null): String {
-        val c = URL(url).openConnection() as HttpURLConnection
+        val u = URL(url)
+        val c = (plainNetwork()?.openConnection(u) ?: u.openConnection()) as HttpURLConnection
         c.connectTimeout = 15000
         c.readTimeout = 25000
         c.setRequestProperty("User-Agent", ua)

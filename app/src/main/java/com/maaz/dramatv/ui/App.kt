@@ -123,6 +123,25 @@ fun App() {
         Splash()
         return
     }
+    var crash by remember {
+        mutableStateOf(
+            try {
+                val f = java.io.File(ctx.filesDir, "crash.txt")
+                if (f.exists()) f.readText().also { f.delete() } else null
+            } catch (e: Exception) { null }
+        )
+    }
+    if (crash != null) {
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xEE000000)).padding(48.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Txt("MyTV closed unexpectedly last time", 26, bold = true)
+                Txt("Please photograph this screen and send it - it shows exactly what failed:", 15, C.sub)
+                Txt(crash!!.lines().take(14).joinToString("\n") { it.take(150) }, 12)
+                TvButton("Continue", { crash = null }, primary = true)
+            }
+        }
+        return
+    }
 
     if (current is Screen.Player) {
         PlayerScreen(current.queue, current.index) { stack.removeAt(stack.lastIndex) }

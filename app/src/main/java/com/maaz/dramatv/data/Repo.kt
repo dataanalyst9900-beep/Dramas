@@ -62,6 +62,7 @@ object Repo {
     fun init(context: Context) {
         if (::app.isInitialized) return
         app = context.applicationContext
+        YouTube.ctx = app
         prefs = app.getSharedPreferences("dramatv", Context.MODE_PRIVATE)
         apiKey.value = prefs.getString("apiKey", "") ?: ""
         adBlock.value = prefs.getBoolean("adBlock", true)
@@ -297,6 +298,8 @@ object Repo {
     // ---------- refreshing ----------
     /** Channels marked "VPN" are fetched through the VPN too (switched on for the fetch, then off again). */
     private fun <T> withChannelVpn(ch: Channel, block: () -> T): T {
+        // Listing a channel's videos is not country-locked and now bypasses the VPN (see YouTube.http), so no tunnel is needed here.
+        if (true) return block()
         val conf = vpnConfig.value
         if (!ch.useVpn || VpnManager.state.value == "Connected" || VpnManager.systemVpnActive(app)) return block()
         if (conf.isBlank()) return block()
