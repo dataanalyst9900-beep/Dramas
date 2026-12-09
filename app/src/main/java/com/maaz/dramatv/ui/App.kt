@@ -239,17 +239,19 @@ private fun TopNav(selected: Screen, cats: List<String>, onSelect: (Screen) -> U
         Spacer(Modifier.width(28.dp))
         SearchIcon(selected == Screen.Search) { onSelect(Screen.Search) }
         Spacer(Modifier.width(12.dp))
-        listOf<Pair<String, Screen>>(
-            "Home" to Screen.Home,
-            "Dramas" to Screen.Dramas,
-        ).plus(cats.map { it to Screen.Category(it) }).plus(listOf(
-            "Discover" to Screen.Discover,
-            "Channels" to Screen.Channels,
-            "Settings" to Screen.Settings,
-        )).forEach { (label, scr) ->
-            Chip(label, selected == scr) { onSelect(scr) }
-            Spacer(Modifier.width(8.dp))
+        // tabs scroll sideways when there are many categories; Settings stays pinned at the right
+        val tabs = listOf<Pair<String, Screen>>("Home" to Screen.Home, "Dramas" to Screen.Dramas)
+            .plus(cats.map { it to Screen.Category(it) })
+            .plus(listOf("Discover" to Screen.Discover, "Channels" to Screen.Channels))
+        androidx.compose.foundation.lazy.LazyRow(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+        ) {
+            items(tabs.size) { i -> Chip(tabs[i].first, selected == tabs[i].second) { onSelect(tabs[i].second) } }
         }
+        Spacer(Modifier.width(8.dp))
+        Chip("Settings", selected == Screen.Settings) { onSelect(Screen.Settings) }
     }
 }
 

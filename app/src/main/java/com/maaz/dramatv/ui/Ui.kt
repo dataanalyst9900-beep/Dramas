@@ -149,7 +149,7 @@ fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
                 .background(if (selected) C.green else if (f) C.surface2 else C.surface)
                 .padding(horizontal = 18.dp, vertical = 8.dp)
         ) {
-            Txt(label, 16, if (selected) Color.Black else C.text, selected)
+            Txt(label, 16, if (selected) Color.Black else C.text, selected, maxLines = 1)
         }
     }
 }

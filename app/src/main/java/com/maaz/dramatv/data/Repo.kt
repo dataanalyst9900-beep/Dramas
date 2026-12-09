@@ -337,6 +337,8 @@ object Repo {
         }
     }
 
+    private fun gone(ch: Channel) = channels.value.none { it.id == ch.id }
+
     private fun refreshChannel(ch: Channel, first: Boolean): Int {
         val before = videos.value.count { it.channelId == ch.id }
         setInfo(ch.id, "running", "Starting...")
@@ -348,6 +350,9 @@ object Repo {
                 if (added > 0) "Updated: $added new video${if (added == 1) "" else "s"} ($n total)" else "Already up to date ($n videos)",
             )
             return n
+        } catch (e: java.util.concurrent.CancellationException) {
+            refreshInfo.value = refreshInfo.value - ch.id    // removed by the user: just stop quietly
+            return 0
         } catch (e: Exception) {
             setInfo(ch.id, "error", "Failed: ${e.message}")
             throw e
@@ -359,6 +364,7 @@ object Repo {
         val fromCat = Catalog.videosFor(chId)
         if (fromCat.isEmpty()) return 0
         val have = videos.value.asSequence().filter { it.channelId == chId }.map { it.id }.toHashSet()
+        if (channels.value.none { it.id == chId }) return 0
         val add = fromCat.filter { it.id !in have }
         if (add.isNotEmpty()) { videos.value = videos.value + add; saveVideos() }
         return add.size
@@ -380,8 +386,10 @@ object Repo {
         val known = videos.value.filter { it.channelId == ch.id }.map { it.id }.toSet()
         val fetched = YouTube.fetchVideos(
             ch, apiKey.value, known, first || known.isEmpty() || known.size < 150,
-            YouTube.Trace { setInfo(ch.id, "running", it) },
+            YouTube.Trace({ setInfo(ch.id, "running", it) }, { gone(ch) }),
         )
+        if (gone(ch)) throw java.util.concurrent.CancellationException("channel removed")
+        if (gone(ch)) throw java.util.concurrent.CancellationException("channel removed")
         val existing = videos.value.map { it.id }.toHashSet()
         val add = fetched.filter { it.id !in existing }
         // older entries saved without a duration get it now, so teasers vs. real episodes are re-judged
@@ -441,6 +449,7 @@ object Repo {
     fun removeChannel(ch: Channel) {
         channels.value = channels.value.filter { it.id != ch.id }
         videos.value = videos.value.filter { it.channelId != ch.id }
+        refreshInfo.value = refreshInfo.value - ch.id
         scope.launch { saveChannels(); saveVideos() }
     }
 }

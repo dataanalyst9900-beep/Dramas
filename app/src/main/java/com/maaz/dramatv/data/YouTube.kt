@@ -32,9 +32,13 @@ object YouTube {
     @Volatile
     var warning: String = ""
 
-    class Trace(val onProgress: ((String) -> Unit)? = null) {
+    class Trace(val onProgress: ((String) -> Unit)? = null, val cancelled: (() -> Boolean)? = null) {
         private val steps = ArrayList<String>()
-        fun progress(s: String) { try { onProgress?.invoke(s) } catch (e: Exception) { } }
+        fun progress(s: String) {
+            try { onProgress?.invoke(s) } catch (e: Exception) { }
+            // the channel was removed while loading: stop crawling at the next step
+            if (cancelled?.invoke() == true) throw java.util.concurrent.CancellationException("channel removed")
+        }
         fun add(s: String) { steps.add(s) }
         override fun toString(): String = steps.joinToString(" | ")
     }
