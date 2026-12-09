@@ -170,11 +170,12 @@ fun PlayerScreen(queueIds: List<String>, startIndex: Int, onExit: () -> Unit) {
         if (!needVpn || skipVpn) return@LaunchedEffect
         phase = "start"
         val conf = Repo.vpnConfig.value
+        // a VPN you started yourself (Windscribe, Proton... app) counts: nothing more to do
+        if (VpnManager.state.value == "Connected" || VpnManager.systemVpnActive(ctx)) { phase = "ready"; return@LaunchedEffect }
         if (conf.isBlank()) {
-            phase = "failed"; msg = "This channel is set to use the VPN, but no VPN config is imported yet (Settings > VPN)."
+            phase = "failed"; msg = "This channel needs a VPN. Turn on your VPN app (or import a WireGuard config in Settings > VPN), then press Retry."
             return@LaunchedEffect
         }
-        if (VpnManager.state.value == "Connected") { phase = "ready"; return@LaunchedEffect }
         val i = VpnService.prepare(ctx)
         if (i != null) { phase = "permission"; launcher.launch(i); return@LaunchedEffect }
         phase = "connecting"

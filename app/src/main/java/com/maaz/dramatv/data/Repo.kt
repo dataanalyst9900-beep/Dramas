@@ -204,7 +204,8 @@ object Repo {
     /** Channels marked "VPN" are fetched through the VPN too (switched on for the fetch, then off again). */
     private fun <T> withChannelVpn(ch: Channel, block: () -> T): T {
         val conf = vpnConfig.value
-        if (!ch.useVpn || conf.isBlank() || VpnManager.state.value == "Connected") return block()
+        if (!ch.useVpn || VpnManager.state.value == "Connected" || VpnManager.systemVpnActive(app)) return block()
+        if (conf.isBlank()) return block()
         if (VpnService.prepare(app) != null) {
             status.value = "${ch.title}: open one of its videos once to allow the VPN permission, then refresh."
             return block()

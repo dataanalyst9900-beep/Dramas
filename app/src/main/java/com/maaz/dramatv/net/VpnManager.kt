@@ -41,6 +41,12 @@ object VpnManager {
         }
     }
 
+    /** True when any VPN is already active on the device (for example a VPN app you started yourself). */
+    fun systemVpnActive(ctx: Context): Boolean = try {
+        val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java)
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true
+    } catch (e: Exception) { false }
+
     fun endpoint(conf: String): String? =
         Regex("(?im)^\\s*Endpoint\\s*=\\s*(.+)$").find(conf)?.groupValues?.get(1)?.trim()
 
