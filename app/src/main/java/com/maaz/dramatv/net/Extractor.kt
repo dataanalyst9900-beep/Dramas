@@ -5,7 +5,12 @@ import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
+import org.schabi.newpipe.extractor.exceptions.AgeRestrictedContentException
+import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
+import org.schabi.newpipe.extractor.exceptions.GeographicRestrictionException
+import org.schabi.newpipe.extractor.exceptions.PrivateContentException
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
+import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.MediaFormat
@@ -41,8 +46,39 @@ private class HttpDownloader : Downloader() {
 }
 
 /** Finds directly playable stream addresses for a YouTube video id (what NewPipe does). */
+/** YouTube's preview sprite sheets ("storyboards"): small frames of the video used for the seek-bar preview. */
+class Storyboard(
+    val urls: List<String>,
+    val frameW: Int,
+    val frameH: Int,
+    val count: Int,
+    val msPerFrame: Int,
+    val perRow: Int,
+    val perCol: Int,
+) {
+    /** Which sprite page and which cell (column, row) show the frame at [posMs]. */
+    fun cell(posMs: Long): IntArray {
+        val perPage = perRow * perCol
+        val n = (posMs / msPerFrame).toInt().coerceIn(0, (count - 1).coerceAtLeast(0))
+        val page = (n / perPage).coerceAtMost(urls.size - 1)
+        val inPage = n % perPage
+        return intArrayOf(page, inPage % perRow, inPage / perRow)
+    }
+}
+
 object Extractor {
-    class Resolved(val video: String, val audio: String?, val label: String)
+    class Resolved(val video: String, val audio: String?, val label: String, val story: Storyboard?)
+
+    /** Plain-language reason a video could not be opened. */
+    fun explain(e: Throwable): String = when (e) {
+        is GeographicRestrictionException -> "YouTube says this video isn't available in the country your connection comes from"
+        is SignInConfirmNotBotException -> "YouTube wants this connection to prove it isn't a bot (common on shared free VPN servers)"
+        is AgeRestrictedContentException -> "the video is age-restricted"
+        is PrivateContentException -> "the video is private"
+        is ContentNotAvailableException -> "the video isn't available (${e.message ?: "unknown reason"})"
+        is ReCaptchaException -> "YouTube asked for a captcha on this connection"
+        else -> (e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName).take(160)
+    }
 
     @Volatile private var ready = false
 
@@ -61,11 +97,17 @@ object Extractor {
         init()
         val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
         // best separate video (up to 1080p) + best audio gives the best picture
+        val story = try {
+            val l = info.previewFrames.filter { it.urls.isNotEmpty() && it.durationPerFrame > 0 && it.framesPerPageX > 0 && it.framesPerPageY > 0 }
+            (l.filter { it.frameWidth in 120..360 }.maxByOrNull { it.frameWidth } ?: l.minByOrNull { it.frameWidth })?.let {
+                Storyboard(it.urls, it.frameWidth, it.frameHeight, it.totalCount, it.durationPerFrame, it.framesPerPageX, it.framesPerPageY)
+            }
+        } catch (e: Exception) { null }
         val vo = info.videoOnlyStreams.filter { it.isUrl && it.format == MediaFormat.MPEG_4 && it.height <= 1080 }.maxByOrNull { it.height }
         val au = info.audioStreams.filter { it.isUrl && it.format == MediaFormat.M4A }.maxByOrNull { it.averageBitrate }
-        if (vo != null && au != null) return Resolved(vo.content, au.content, "${vo.height}p")
+        if (vo != null && au != null) return Resolved(vo.content, au.content, "${vo.height}p", story)
         val prog = info.videoStreams.filter { it.isUrl }.maxByOrNull { it.height }
-        if (prog != null) return Resolved(prog.content, null, "${prog.height}p")
+        if (prog != null) return Resolved(prog.content, null, "${prog.height}p", story)
         throw IllegalStateException("No playable stream found")
     }
 }

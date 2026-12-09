@@ -21,6 +21,21 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import android.graphics.BitmapFactory
+import com.maaz.dramatv.net.Storyboard
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -58,6 +73,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.viewinterop.AndroidView
 import com.maaz.dramatv.data.Repo
 import com.maaz.dramatv.data.Video
@@ -154,6 +171,8 @@ fun PlayerScreen(queueIds: List<String>, startIndex: Int, onExit: () -> Unit) {
     var attempt by remember { mutableIntStateOf(0) }
     var msg by remember { mutableStateOf("") }
     var skipVpn by remember { mutableStateOf(false) }
+    var canContinue by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { Repo.recordUse(first.channelId) }
     val retryFr = remember { FocusRequester() }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) attempt++ else { phase = "failed"; msg = "VPN permission was not granted." }
@@ -169,9 +188,29 @@ fun PlayerScreen(queueIds: List<String>, startIndex: Int, onExit: () -> Unit) {
     LaunchedEffect(attempt) {
         if (!needVpn || skipVpn) return@LaunchedEffect
         phase = "start"
+        canContinue = false
         val conf = Repo.vpnConfig.value
-        // a VPN you started yourself (Windscribe, Proton... app) counts: nothing more to do
-        if (VpnManager.state.value == "Connected" || VpnManager.systemVpnActive(ctx)) { phase = "ready"; return@LaunchedEffect }
+        // "connected" is not proof: wait until data really flows, and check the VPN does not leave from your own country
+        suspend fun verify() {
+            phase = "checking"
+            val loc = VpnManager.waitForTraffic(20000)
+            if (loc == null) {
+                phase = "failed"; canContinue = true
+                msg = "The VPN says connected but no data passes through it. The server may be full or the config expired - " +
+                    "create a fresh WireGuard config in Proton for a different server and import it (Settings > VPN)."
+                return
+            }
+            val home = VpnManager.homeCountry(ctx)
+            if (home != null && home == VpnManager.exitCountry) {
+                phase = "failed"; canContinue = true
+                msg = "The VPN works, but it exits in ${VpnManager.exitCountry} - the same country as your normal connection - so videos " +
+                    "blocked there stay blocked. Import a Proton config for another country (USA, Netherlands, Japan...) in Settings > VPN."
+                return
+            }
+            phase = "ready"
+        }
+        // a VPN you started yourself (Windscribe, Proton... app) counts as well
+        if (VpnManager.state.value == "Connected" || VpnManager.systemVpnActive(ctx)) { verify(); return@LaunchedEffect }
         if (conf.isBlank()) {
             phase = "failed"; msg = "This channel needs a VPN. Turn on your VPN app (or import a WireGuard config in Settings > VPN), then press Retry."
             return@LaunchedEffect
@@ -181,7 +220,7 @@ fun PlayerScreen(queueIds: List<String>, startIndex: Int, onExit: () -> Unit) {
         phase = "connecting"
         VpnManager.autoConnected = true
         VpnManager.connect(ctx, conf, Repo.vpnPerApp.value)
-        if (VpnManager.awaitConnected(25000)) phase = "ready"
+        if (VpnManager.awaitConnected(25000)) verify()
         else {
             phase = "failed"
             msg = VpnManager.state.value.takeIf { it.startsWith("Failed") } ?: "VPN did not connect in time."
@@ -197,14 +236,22 @@ fun PlayerScreen(queueIds: List<String>, startIndex: Int, onExit: () -> Unit) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (phase == "failed") {
                     Txt("VPN couldn't connect", 28, bold = true)
-                    Txt(msg, 16, C.sub)
+                    Txt(msg, 16, C.sub, modifier = Modifier.fillMaxWidth(0.7f))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TvButton("Retry", { attempt++ }, primary = true, focusRequester = retryFr)
-                        TvButton("Play without VPN", { skipVpn = true })
+                        if (canContinue) TvButton("Try anyway", { skipVpn = true }) else TvButton("Play without VPN", { skipVpn = true })
                         TvButton("Back", onExit)
                     }
                 } else {
-                    Txt(if (phase == "permission") "Allow the VPN permission..." else "Connecting VPN for this channel...", 26, bold = true)
+                    Txt(
+                        when (phase) {
+                            "permission" -> "Allow the VPN permission..."
+                            "checking" -> "Checking the VPN connection..."
+                            else -> "Connecting VPN for this channel..."
+                        },
+                        26, bold = true,
+                    )
+                    CircularProgressIndicator(color = C.green, trackColor = Color(0x33FFFFFF), strokeWidth = 5.dp, modifier = Modifier.size(48.dp))
                     Txt("It switches off automatically when you leave the player.", 15, C.sub)
                 }
             }
@@ -228,6 +275,18 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
     var loading by remember { mutableStateOf(true) }
     var buffering by remember { mutableStateOf(false) }
     var aspect by remember { mutableStateOf(16f / 9f) }
+    var scrub by remember { mutableStateOf<Double?>(null) }        // pending jump target while the user scrubs the timeline
+    var scrubTick by remember { mutableIntStateOf(0) }
+    var seekFocused by remember { mutableStateOf(false) }
+    var story by remember { mutableStateOf<Storyboard?>(null) }
+    val sheets = remember { mutableStateMapOf<String, ImageBitmap>() }
+    var nativeErr by remember { mutableStateOf("") }
+    var notice by remember { mutableStateOf("") }
+    var lastStepAt by remember { mutableLongStateOf(0L) }
+    var streak by remember { mutableIntStateOf(0) }
+    val seekFr = remember { FocusRequester() }
+    val vpnExit by VpnManager.exit.collectAsState()
+    val vpnState by VpnManager.state.collectAsState()
     val exo = remember {
         ExoPlayer.Builder(ctx).build().also { it.playWhenReady = true }
     }
@@ -261,8 +320,9 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             },
             onErr = { c ->
                 if (!webMode) { webMode = true; error = null } else
-                error = "This video can't be played inside the app (code $c). The uploader may have blocked embedding, " +
-                    "or it is region-locked - try the VPN, or open it in the YouTube app."
+                error = "This video can't be played inside the app (web player code $c)." +
+                    (if (nativeErr.isNotBlank()) " The built-in player said: $nativeErr." else "") +
+                    " The uploader may have blocked it for your country - turn the channel's VPN on (Channels tab) with a server in another country, or open it in the YouTube app."
                 overlay = true
             },
         )
@@ -286,6 +346,31 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
     fun js(code: String) = webView.evaluateJavascript(code, null)
     fun seek(d: Int) { if (nativeMode) exo.seekTo((exo.currentPosition + d * 1000L).coerceAtLeast(0)) else if (webMode) js("(function(){var v=document.querySelector('video');if(v)v.currentTime+=($d);})()") else js("seekBy($d)"); flash = if (d > 0) "+${d}s" else "${d}s" }
     fun togglePlay() { if (nativeMode) { if (exo.isPlaying) exo.pause() else exo.play() } else if (webMode) js(WEB_TOGGLE) else js("toggle()") }
+    fun seekAbs(t: Double) {
+        val tt = t.coerceAtLeast(0.0)
+        if (nativeMode) exo.seekTo((tt * 1000).toLong())
+        else if (webMode) js("(function(){var v=document.querySelector('video');if(v)v.currentTime=$tt;})()")
+        else js("(function(){try{player.seekTo($tt,true);}catch(x){}})()")
+        cur = tt
+    }
+    /** Moves the pending jump target; held keys and quick repeated taps take bigger steps. */
+    fun scrubBy(dir: Int, repeat: Int) {
+        val now = SystemClock.uptimeMillis()
+        streak = if (now - lastStepAt < 450) streak + 1 else 0
+        lastStepAt = now
+        val n = maxOf(streak, repeat)
+        val step = when { n < 3 -> 10; n < 8 -> 30; n < 16 -> 60; else -> 120 }
+        val top = if (dur > 0) (dur - 3).coerceAtLeast(0.0) else Double.MAX_VALUE
+        scrub = ((scrub ?: cur) + dir * step).coerceIn(0.0, top)
+        scrubTick++
+        overlay = true
+    }
+    fun commitScrub() {
+        val t = scrub ?: return
+        scrub = null
+        seekAbs(t)
+        flash = ""
+    }
     fun next() { if (index + 1 < queue.size) index += 1 else flash = "Last episode" }
     fun prev() { if (index > 0) index -= 1 else flash = "First episode" }
     fun skipAd() {
@@ -342,15 +427,26 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
         dur = 0.0
         val p = Repo.progress.value[video.id]
         val start = if (p != null && !p.watched && p.pos > 15) (p.pos - 3).toInt() else 0
+        story = null
+        scrub = null
         if (nativeMode) {
             loading = true
             exo.stop()
+            var failure: Throwable? = null
             val r = try {
                 withContext(Dispatchers.IO) { Extractor.resolve(video.id) }
             } catch (e: Exception) {
+                failure = e
                 null
             }
-            if (r == null) { nativeMode = false; return@LaunchedEffect }   // fall back to the web players
+            if (r == null) {
+                // fall back to the web players, and say why
+                nativeErr = failure?.let { Extractor.explain(it) } ?: "no stream found"
+                notice = "Built-in player couldn't open this: $nativeErr. Trying the YouTube web player..."
+                nativeMode = false
+                return@LaunchedEffect
+            }
+            story = r.story
             val http = DefaultHttpDataSource.Factory().setUserAgent(STREAM_UA).setAllowCrossProtocolRedirects(true)
             val f = ProgressiveMediaSource.Factory(http)
             val vs = f.createMediaSource(MediaItem.fromUri(r.video))
@@ -389,6 +485,8 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             }
             override fun onPlayerError(e: PlaybackException) {
                 // a stream address that stopped working: try the web players instead
+                nativeErr = "stream error " + e.errorCodeName + (e.cause?.message?.let { " ($it)" } ?: "")
+                notice = "Built-in player stopped: $nativeErr. Trying the YouTube web player..."
                 nativeMode = false
             }
         }
@@ -438,15 +536,32 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             }
         }
     }
+    // seek-bar preview: download the sprite sheet that holds the frame being looked at
+    val sheetUrl = story?.let { st -> st.urls.getOrNull(st.cell(((scrub ?: cur) * 1000).toLong())[0]) }
+    LaunchedEffect(sheetUrl) {
+        val u = sheetUrl ?: return@LaunchedEffect
+        if (sheets.containsKey(u)) return@LaunchedEffect
+        val bmp = withContext(Dispatchers.IO) {
+            try { java.net.URL(u).openStream().use { BitmapFactory.decodeStream(it) }?.asImageBitmap() } catch (e: Exception) { null }
+        }
+        if (bmp != null) sheets[u] = bmp
+    }
+    // a scrub jumps by itself after a short pause with no key presses
+    LaunchedEffect(scrubTick) {
+        if (scrub != null) { delay(1400); commitScrub() }
+    }
+    LaunchedEffect(notice) {
+        if (notice.isNotEmpty()) { delay(9000); notice = "" }
+    }
     LaunchedEffect(overlay, touch, playing) {
-        if (overlay && playing && error == null) {
+        if (overlay && playing && error == null && scrub == null) {
             delay(5000)
             overlay = false
         }
     }
     LaunchedEffect(overlay) {
         delay(60)
-        try { if (overlay) playFr.requestFocus() else rootFr.requestFocus() } catch (e: Exception) { }
+        try { if (overlay) seekFr.requestFocus() else rootFr.requestFocus() } catch (e: Exception) { }
     }
     LaunchedEffect(flash) {
         if (flash.isNotEmpty()) { delay(1000); flash = "" }
@@ -463,7 +578,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
         }
     }
 
-    BackHandler { onExit() }
+    BackHandler { if (scrub != null) { scrub = null; flash = "" } else onExit() }
 
     Box(
         Modifier
@@ -480,12 +595,17 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
                     Key.MediaRewind -> { seek(-30); true }
                     Key.MediaNext -> { next(); true }
                     Key.MediaPrevious -> { prev(); true }
-                    else -> if (overlay) false else when (e.key) {
-                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { togglePlay(); overlay = true; true }
-                        Key.DirectionLeft -> { seek(-10); true }
-                        Key.DirectionRight -> { seek(10); true }
-                        Key.DirectionUp, Key.DirectionDown -> { overlay = true; true }
-                        else -> false
+                    else -> {
+                        val lr = e.key == Key.DirectionLeft || e.key == Key.DirectionRight
+                        val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                        when {
+                            // Left / Right on the timeline (or with the controls hidden) scrubs, with a preview picture
+                            lr && (!overlay || seekFocused) -> { scrubBy(if (e.key == Key.DirectionRight) 1 else -1, e.nativeKeyEvent.repeatCount); true }
+                            ok && !overlay -> { togglePlay(); overlay = true; true }
+                            ok && seekFocused -> { if (scrub != null) commitScrub() else togglePlay(); true }
+                            !overlay && (e.key == Key.DirectionUp || e.key == Key.DirectionDown) -> { overlay = true; true }
+                            else -> false
+                        }
                     }
                 }
             }
@@ -504,6 +624,18 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             if (cur <= 0.0 && error == null) LoadingOverlay(video, if (webMode) "Opening YouTube player..." else "Starting player...")
         }
 
+        if (notice.isNotEmpty()) {
+            Box(
+                Modifier.align(Alignment.TopCenter).padding(top = 28.dp, start = 64.dp, end = 64.dp)
+                    .background(Color(0xCC000000), RoundedCornerShape(10.dp)).padding(horizontal = 20.dp, vertical = 10.dp)
+            ) { Txt(notice, 15, Color.White) }
+        }
+        if (overlay && vpnState == "Connected" && vpnExit.isNotBlank()) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(24.dp)
+                    .background(Color(0xCC000000), RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 8.dp)
+            ) { Txt("VPN  " + vpnExit.substringBefore(' '), 15, C.green, true) }
+        }
         if (flash.isNotEmpty()) {
             Box(
                 Modifier.align(Alignment.Center)
@@ -543,9 +675,18 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
                 )
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Txt(fmt(cur), 15, C.text)
-                    Box(Modifier.weight(1f)) { ProgressBar(if (dur > 0) (cur / dur).toFloat() else 0f) }
-                    Txt(fmt(dur), 15, C.sub)
+                    Txt(fmt(scrub ?: cur), 16, if (scrub != null) C.green else C.text, scrub != null)
+                    Box(Modifier.weight(1f)) {
+                        SeekBar(cur, dur, scrub, seekFocused, story, sheets, video.thumb, seekFr) { seekFocused = it }
+                    }
+                    Txt(fmt(dur), 16, C.sub)
+                }
+                if (seekFocused) {
+                    Txt(
+                        if (scrub != null) "Release to jump to ${fmt(scrub ?: cur)}  -  OK to jump now  -  Back to cancel"
+                        else "Left / Right to scrub the timeline  -  OK to play / pause  -  Down for more buttons",
+                        13, C.sub,
+                    )
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Start) {
@@ -564,6 +705,69 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
                         PillBtn("Close") { onExit() }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Timeline with a Netflix-style preview picture above the playhead while scrubbing. */
+@Composable
+private fun SeekBar(
+    cur: Double,
+    dur: Double,
+    scrub: Double?,
+    focused: Boolean,
+    story: Storyboard?,
+    sheets: Map<String, ImageBitmap>,
+    fallbackThumb: String,
+    focusRequester: FocusRequester,
+    onFocus: (Boolean) -> Unit,
+) {
+    val shown = scrub ?: cur
+    val frac = if (dur > 0) (shown / dur).toFloat().coerceIn(0f, 1f) else 0f
+    val trackH = if (focused) 12.dp else 6.dp
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().height(32.dp)
+            .focusRequester(focusRequester)
+            .onFocusChanged { onFocus(it.isFocused) }
+            .focusable()
+    ) {
+        val barW = maxWidth
+        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(trackH).background(Color(0x55FFFFFF), RoundedCornerShape(6.dp)))
+        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(frac).height(trackH).background(C.green, RoundedCornerShape(6.dp)))
+        if (focused || scrub != null) {
+            Box(Modifier.align(Alignment.CenterStart).offset(x = barW * frac - 11.dp).size(22.dp).background(Color.White, CircleShape))
+        }
+        if (scrub != null) {
+            val bw = 216.dp
+            val bh = 122.dp
+            val x = (barW * frac - bw / 2).coerceIn(0.dp, (barW - bw).coerceAtLeast(0.dp))
+            Box(
+                Modifier.align(Alignment.TopStart).offset(x = x, y = -(bh + 18.dp)).requiredSize(bw, bh)
+                    .clip(RoundedCornerShape(10.dp)).background(Color(0xFF111118))
+                    .border(2.dp, Color.White, RoundedCornerShape(10.dp)),
+            ) {
+                val st = story
+                if (st != null) {
+                    val c = st.cell((shown * 1000).toLong())
+                    val bmp = sheets[st.urls[c[0]]]
+                    if (bmp != null) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            drawImage(
+                                bmp,
+                                srcOffset = IntOffset(c[1] * st.frameW, c[2] * st.frameH),
+                                srcSize = IntSize(st.frameW, st.frameH),
+                                dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+                            )
+                        }
+                    }
+                } else {
+                    Img(fallbackThumb, Modifier.fillMaxSize().alpha(0.5f))
+                }
+                Box(
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)
+                        .background(Color(0xCC000000), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 3.dp)
+                ) { Txt(fmt(shown), 15, Color.White, true) }
             }
         }
     }

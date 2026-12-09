@@ -12,9 +12,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,6 +34,43 @@ import com.maaz.dramatv.data.Video
 import com.maaz.dramatv.data.resumeTarget
 
 private class ResumeItem(val series: Series, val ep: Video, val prog: Progress?, val index: Int, val at: Long)
+
+private val CARD_W = 144.dp
+
+/** Compact rail so Latest updates, Continue Watching and My List all fit on one TV screen without scrolling. */
+@Composable
+private fun MiniRail(title: String, content: LazyListScope.() -> Unit) {
+    Column(Modifier.padding(top = 4.dp)) {
+        Txt(title, 16, bold = true, modifier = Modifier.padding(start = 48.dp, bottom = 2.dp))
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 48.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun MiniCard(s: Series, badge: String?, onClick: () -> Unit) {
+    Column(Modifier.width(CARD_W)) {
+        Focusable(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 9f), RoundedCornerShape(8.dp)) {
+            Img(s.thumb, Modifier.fillMaxSize())
+            Box(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDD000000))))
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
+            ) { Txt("Ep ${s.newest.episode}", 11, bold = true) }
+            if (badge != null) {
+                Box(
+                    Modifier.align(Alignment.TopStart).padding(6.dp)
+                        .background(C.green, RoundedCornerShape(4.dp)).padding(horizontal = 7.dp, vertical = 2.dp)
+                ) { Txt(badge, 10, Color.Black, true) }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Txt(s.title, 13, bold = true, maxLines = 1)
+    }
+}
 
 @Composable
 fun HomeScreen(
@@ -49,7 +89,7 @@ fun HomeScreen(
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Txt("Welcome to MyTV", 34, bold = true)
                 Txt(
-                    if (channels.isEmpty()) "Add a YouTube channel (dramas, news, shows...) and it will be organised here automatically."
+                    if (channels.isEmpty()) "Add a YouTube channel (dramas, news, shows...) from Discover or Channels and it will be organised here."
                     else "No full episodes found yet. Open Channels and press Refresh.",
                     18, C.sub,
                 )
@@ -71,49 +111,28 @@ fun HomeScreen(
         }.sortedByDescending { it.at }
     }
     val myList = remember(series, favs) { series.filter { it.key in favs } }
-    // dramas you watched properly (10+ minutes of any episode) even though you never added them to My List
-    val suggestions = remember(series, progress, favs) {
-        series.filter { s -> s.key !in favs && s.episodes.any { (progress[it.id]?.pos ?: 0L) >= 600L } }
-            .sortedByDescending { s -> s.episodes.maxOf { progress[it.id]?.updated ?: 0L } }
+    // only dramas you follow: in My List, or watched properly (10+ minutes of any episode)
+    val followed = remember(series, progress, favs) {
+        series.filter { s -> s.key in favs || s.episodes.any { (progress[it.id]?.pos ?: 0L) >= 600L } }
     }
-    fun newBadge(s: Series): String? {
+    fun badge(s: Series): String? {
         val newest = s.newest.episode ?: return null
-        return if (s.key in favs && newest > (seen[s.key] ?: newest)) "NEW  EP $newest" else null
-    }
-    fun newSinceWatched(s: Series): String? {
-        val newest = s.newest.episode ?: return null
+        if (s.key in favs && newest > (seen[s.key] ?: newest)) return "NEW EP $newest"
         val last = s.episodes.filter { progress[it.id] != null }.maxOfOrNull { it.episode ?: 0 } ?: return null
-        return if (newest > last) "NEW  EP $newest" else null
+        return if (newest > last) "NEW EP $newest" else null
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
-        if (resume.isNotEmpty()) item {
-            Rail("Continue Watching") {
-                items(resume, key = { "r" + it.series.key }) { r ->
-                    ResumeCard(r) { onPlayFrom(r.series, r.index) }
-                }
-            }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+        // newest uploads of the dramas you follow first (with nothing followed yet: the newest uploads overall)
+        val latest = if (followed.isNotEmpty()) followed else series
+        MiniRail(if (followed.isNotEmpty()) "Latest updates" else "Latest uploads") {
+            items(latest.take(20), key = { "l" + it.key }) { s -> MiniCard(s, badge(s)) { onSeries(s) } }
         }
-        if (myList.isNotEmpty()) item {
-            Rail("My List") {
-                items(myList, key = { "m" + it.key }) { s ->
-                    SeriesCard(s, "Latest: Ep ${s.newest.episode}", { onSeries(s) }, badge = newBadge(s))
-                }
-            }
+        if (resume.isNotEmpty()) MiniRail("Continue Watching") {
+            items(resume, key = { "r" + it.series.key }) { r -> ResumeCard(r) { onPlayFrom(r.series, r.index) } }
         }
-        if (suggestions.isNotEmpty()) item {
-            Rail("Because you watched") {
-                items(suggestions, key = { "s" + it.key }) { s ->
-                    SeriesCard(s, "Latest: Ep ${s.newest.episode}", { onSeries(s) }, badge = newSinceWatched(s))
-                }
-            }
-        }
-        item {
-            Rail("Latest updates") {
-                items(series.take(24), key = { "l" + it.key }) { s ->
-                    SeriesCard(s, "Latest: Ep ${s.newest.episode}", { onSeries(s) }, badge = newBadge(s))
-                }
-            }
+        if (myList.isNotEmpty()) MiniRail("My List") {
+            items(myList, key = { "m" + it.key }) { s -> MiniCard(s, badge(s)) { onSeries(s) } }
         }
     }
 }
@@ -122,25 +141,24 @@ fun HomeScreen(
 @Composable
 private fun ResumeCard(r: ResumeItem, onClick: () -> Unit) {
     val p = r.prog
-    Column(Modifier.width(210.dp)) {
-        Focusable(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+    Column(Modifier.width(CARD_W)) {
+        Focusable(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 9f), RoundedCornerShape(8.dp)) {
             Img(r.ep.thumb, Modifier.fillMaxSize())
             Box(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDD000000))))
-                    .padding(start = 12.dp, end = 12.dp, top = 24.dp, bottom = 14.dp)
-            ) { Txt("Episode ${r.ep.episode}", 13, bold = true) }
-            // play glyph so it reads as "resume"
+                    .padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 8.dp)
+            ) { Txt("Ep ${r.ep.episode}", 11, bold = true) }
             Box(
-                Modifier.align(Alignment.Center).background(Color(0x99000000), RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 8.dp)
-            ) { Txt("RESUME", 13, Color.White, true) }
+                Modifier.align(Alignment.Center).background(Color(0x99000000), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 5.dp)
+            ) { Txt("RESUME", 10, Color.White, true) }
             if (p != null) ProgressBar(p.fraction, Modifier.align(Alignment.BottomStart))
         }
-        Spacer(Modifier.height(8.dp))
-        Txt(r.series.title, 14, bold = true, maxLines = 1)
+        Spacer(Modifier.height(4.dp))
+        Txt(r.series.title, 13, bold = true, maxLines = 1)
         Txt(
             if (p != null) "${((p.dur - p.pos) / 60).coerceAtLeast(1)} min left" else "Up next",
-            12, C.green, true, maxLines = 1,
+            11, C.green, true, maxLines = 1,
         )
     }
 }

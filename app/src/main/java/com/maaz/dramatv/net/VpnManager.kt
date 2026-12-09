@@ -21,6 +21,56 @@ object VpnManager {
     /** True when the app itself switched the VPN on for a channel (so it also switches it off afterwards). */
     @Volatile var autoConnected = false
 
+    /** Where the internet sees this app coming from right now, e.g. "NL  203.0.113.5" (empty = unknown). */
+    val exit = MutableStateFlow("")
+    /** Two-letter country of [exit], e.g. "NL". */
+    @Volatile var exitCountry = ""
+
+    /** Asks Cloudflare which country/IP the app's traffic leaves from. Returns "CC  ip", or null when nothing got through. */
+    suspend fun probe(): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            val c = java.net.URL("https://www.cloudflare.com/cdn-cgi/trace").openConnection() as java.net.HttpURLConnection
+            c.connectTimeout = 7000
+            c.readTimeout = 7000
+            val body = c.inputStream.bufferedReader().use { it.readText() }
+            val loc = Regex("(?m)^loc=(\\w+)").find(body)?.groupValues?.get(1) ?: return@withContext null
+            val ip = Regex("(?m)^ip=(\\S+)").find(body)?.groupValues?.get(1) ?: ""
+            exitCountry = loc
+            "$loc  $ip".also { exit.value = it }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** The country the TV's normal (non-VPN) connection leaves from, so a VPN that exits in the same country can be spotted. */
+    suspend fun homeCountry(ctx: Context): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java)
+            val net = cm.allNetworks.firstOrNull { n ->
+                val c = cm.getNetworkCapabilities(n)
+                c != null && c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    !c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)
+            } ?: return@withContext null
+            val c = net.openConnection(java.net.URL("https://www.cloudflare.com/cdn-cgi/trace")) as java.net.HttpURLConnection
+            c.connectTimeout = 7000
+            c.readTimeout = 7000
+            val body = c.inputStream.bufferedReader().use { it.readText() }
+            Regex("(?m)^loc=(\\w+)").find(body)?.groupValues?.get(1)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** After "Connected": keeps testing until real data flows through the tunnel (the handshake can lag behind the status). */
+    suspend fun waitForTraffic(timeoutMs: Long): String? {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < end) {
+            probe()?.let { return it }
+            kotlinx.coroutines.delay(1000)
+        }
+        return null
+    }
+
     /** Waits until connected (true) or failed / timed out (false). */
     suspend fun awaitConnected(timeoutMs: Long): Boolean {
         var waited = 0L
@@ -38,6 +88,7 @@ object VpnManager {
         override fun getName(): String = "mytv"
         override fun onStateChange(newState: Tunnel.State) {
             state.value = if (newState == Tunnel.State.UP) "Connected" else "Disconnected"
+            if (newState != Tunnel.State.UP) { exit.value = ""; exitCountry = "" }
         }
     }
 

@@ -141,6 +141,8 @@ fun VpnScreen(onPhone: () -> Unit) {
     val state by VpnManager.state.collectAsState()
     val endpoint = VpnManager.endpoint(conf)
     var warpMsg by remember { mutableStateOf("") }
+    var testMsg by remember { mutableStateOf("") }
+    val exit by VpnManager.exit.collectAsState()
     val warpScope = androidx.compose.runtime.rememberCoroutineScope()
     val installed = remember { knownVpnApps.filter { launchIntent(ctx, it.second) != null } }
 
@@ -174,6 +176,21 @@ fun VpnScreen(onPhone: () -> Unit) {
                 TvButton("Import config from phone", onPhone)
             }
             TvButton(
+                "Test connection (which country do I appear from?)",
+                {
+                    testMsg = "Testing..."
+                    warpScope.launch {
+                        val r = VpnManager.probe()
+                        val home = VpnManager.homeCountry(ctx)
+                        testMsg = if (r == null) "Nothing got through. Connect the VPN first; if it is connected, the server or config is dead - make a new one."
+                        else "MyTV currently appears from: $r" + (home?.let { "   (your normal connection: $it)" } ?: "") +
+                            (if (home != null && home == VpnManager.exitCountry) "\nThis is the SAME country, so this VPN will not unblock anything. Use a config for another country." else "")
+                    }
+                },
+            )
+            if (testMsg.isNotBlank()) Txt(testMsg, 16, C.text)
+            else if (exit.isNotBlank()) Txt("Appearing from: $exit", 15, C.green)
+            TvButton(
                 if (perApp) "Only route MyTV through VPN: ON (recommended)" else "Route the whole TV through VPN",
                 { Repo.setVpnPerApp(!perApp) },
             )
@@ -203,7 +220,11 @@ fun VpnScreen(onPhone: () -> Unit) {
                     "(Proton VPN's free servers are one example; check their site for the current free locations).",
                 15, C.sub,
             )
-            Txt("2. Download a WireGuard .conf for a server in the country where the drama is available.", 15, C.sub)
+            Txt(
+                "2. Download a WireGuard .conf for a server in a DIFFERENT country than your own (for Proton free: USA, Netherlands or Japan). " +
+                    "A server in your own country unblocks nothing. Use \"Test connection\" above to confirm the country.",
+                15, C.sub,
+            )
             Txt("3. Choose \"Import config from phone\", open the shown link on your phone and paste the config.", 15, C.sub)
             Txt("Free plans are slow and limited; a real VPN subscription works the same way.", 15, C.sub)
         }

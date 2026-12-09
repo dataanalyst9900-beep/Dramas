@@ -184,16 +184,41 @@ fun DetailScreen(s: Series, channelName: String, onPlay: (Series, Int) -> Unit) 
 
 // ------------------------------------------------------------------ Channels
 
+/** Refresh button that visibly works: spinner + "Refreshing" while running, "Queued" while it waits for its turn. */
+@Composable
+fun RefreshButton(state: String?, onClick: () -> Unit, idle: String = "Refresh", running: String = "Refreshing") {
+    val working = state == "running" || state == "queued"
+    Focusable(onClick, shape = RoundedCornerShape(8.dp)) { f ->
+        Row(
+            Modifier.background(if (working) Color(0xFF14391F) else if (f) C.surface2 else C.surface)
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (working) androidx.compose.material3.CircularProgressIndicator(
+                color = C.green, trackColor = Color(0x33FFFFFF), strokeWidth = 2.5.dp, modifier = Modifier.size(18.dp),
+            )
+            Txt(if (state == "running") running else if (state == "queued") "Queued" else idle, 17, if (working) C.green else C.text, true)
+        }
+    }
+}
+
 @Composable
 fun ChannelsScreen(series: List<Series>, videos: List<Video>, onPhone: () -> Unit) {
     val channels by Repo.channels.collectAsState()
     val status by Repo.status.collectAsState()
     val busy by Repo.busy.collectAsState()
+    val info by Repo.refreshInfo.collectAsState()
+    val autoSort by Repo.autoSort.collectAsState()
     var input by remember { mutableStateOf("") }
     var addCat by remember { mutableStateOf("Dramas") }
     var confirmId by remember { mutableStateOf<String?>(null) }
+    var filter by remember { mutableStateOf<String?>(null) }
+    val shown = remember(channels, filter) { channels.filter { filter == null || it.category == filter } }
+    val cats = remember(channels) { channels.map { it.category }.distinct().sortedBy { CATEGORIES.indexOf(it) } }
+    val anyRunning = info.values.any { it.state == "running" || it.state == "queued" }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 48.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 48.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Txt("Channels", 28, bold = true)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TvField(
@@ -204,40 +229,77 @@ fun ChannelsScreen(series: List<Series>, videos: List<Video>, onPhone: () -> Uni
                 )
             TvButton("Add", { if (input.isNotBlank()) { Repo.addChannelAsync(input, addCat); input = "" } }, primary = true)
             TvButton("Add from phone", onPhone)
-            TvButton("Refresh all", { Repo.refreshAll() })
+            RefreshButton(if (anyRunning) "running" else null, { Repo.refreshAll() }, idle = "Refresh all", running = "Refreshing all")
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Txt("Add as:", 15, C.sub)
             CATEGORIES.forEach { c -> Chip(c, addCat == c) { addCat = c } }
         }
-        if (status.isNotBlank()) Txt(if (busy) "$status ..." else status, 15, C.sub)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Txt("Show:", 15, C.sub)
+            Chip("All", filter == null) { filter = null }
+            cats.forEach { c -> Chip(c, filter == c) { filter = c } }
+            Spacer(Modifier.weight(1f))
+            TvButton(
+                if (autoSort) "Order: most watched first" else "Order: my arrangement",
+                { Repo.setAutoSort(!autoSort) },
+                tint = if (autoSort) C.green else null,
+            )
+        }
+        if (status.isNotBlank()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (busy) androidx.compose.material3.CircularProgressIndicator(
+                    color = C.green, trackColor = Color(0x33FFFFFF), strokeWidth = 2.5.dp, modifier = Modifier.size(16.dp),
+                )
+                Txt(status, 15, if (busy) C.green else C.sub, maxLines = 3)
+            }
+        }
         if (channels.isEmpty()) {
-            Txt("No channels yet. Add one above (or use \"Add from phone\" to type on your phone).", 18, C.sub)
+            Txt("No channels yet. Add one above, pick from Discover, or use \"Add from phone\" to type on your phone.", 18, C.sub)
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
-            items(channels, key = { it.id }) { ch ->
+            items(shown, key = { it.id }) { ch ->
                 val count = videos.count { it.channelId == ch.id }
                 val dramas = series.count { it.channelId == ch.id }
                 val pic = ch.thumb ?: videos.firstOrNull { it.channelId == ch.id }?.thumb
-                Row(
+                val ri = info[ch.id]
+                val working = ri != null && (ri.state == "running" || ri.state == "queued")
+                val pos = shown.indexOfFirst { it.id == ch.id }
+                val plays = Repo.usesOf(ch.id)
+                Column(
                     Modifier.fillMaxWidth().background(C.surface, RoundedCornerShape(12.dp)).padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Img(pic, Modifier.size(64.dp).clip(CircleShape))
-                    Column(Modifier.weight(1f)) {
-                        Txt(ch.title, 20, bold = true, maxLines = 1)
-                        Txt("${ch.category}  -  $count videos" + (if (ch.category == "Dramas") "  -  $dramas dramas" else "") +
-                            (if (ch.isPlaylist) "  -  playlist" else "") + (if (ch.useVpn) "  -  VPN on" else ""), 14, C.sub)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Img(pic, Modifier.size(56.dp).clip(CircleShape))
+                        Column(Modifier.weight(1f)) {
+                            Txt(ch.title, 20, bold = true, maxLines = 1)
+                            Txt("${ch.category}  -  $count videos" + (if (ch.category == "Dramas") "  -  $dramas dramas" else "") +
+                                (if (ch.isPlaylist) "  -  playlist" else "") + (if (ch.useVpn) "  -  VPN on" else "") +
+                                (if (plays > 0) "  -  played $plays x" else ""), 14, C.sub)
+                            if (ri != null) {
+                                Txt(
+                                    (if (ri.state == "done") "Done: " else if (ri.state == "error") "" else "") + ri.text.removePrefix("Updated: "),
+                                    14, if (ri.state == "error") Color(0xFFFF6B6B) else C.green, bold = ri.state != "queued", maxLines = 2,
+                                )
+                            }
+                        }
                     }
-                    TvButton(ch.category, {
-                        Repo.setCategory(ch.id, CATEGORIES[(CATEGORIES.indexOf(ch.category) + 1) % CATEGORIES.size])
-                    })
-                    TvButton(if (ch.useVpn) "VPN: ON" else "VPN: OFF", { Repo.setChannelVpn(ch.id, !ch.useVpn) }, tint = if (ch.useVpn) C.green else null)
-                    TvButton("Refresh", { Repo.refreshOne(ch) })
-                    TvButton(if (confirmId == ch.id) "Sure? Press again" else "Remove", {
-                        if (confirmId == ch.id) { Repo.removeChannel(ch); confirmId = null } else confirmId = ch.id
-                    })
+                    if (working) androidx.compose.material3.LinearProgressIndicator(
+                        Modifier.fillMaxWidth().height(4.dp), color = C.green, trackColor = Color(0x33FFFFFF),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (pos > 0) TvButton("Move up", { Repo.swapChannels(ch.id, shown[pos - 1].id) })
+                        if (pos < shown.lastIndex) TvButton("Move down", { Repo.swapChannels(ch.id, shown[pos + 1].id) })
+                        TvButton(ch.category, {
+                            Repo.setCategory(ch.id, CATEGORIES[(CATEGORIES.indexOf(ch.category) + 1) % CATEGORIES.size])
+                        })
+                        TvButton(if (ch.useVpn) "VPN: ON" else "VPN: OFF", { Repo.setChannelVpn(ch.id, !ch.useVpn) }, tint = if (ch.useVpn) C.green else null)
+                        RefreshButton(ri?.state, { Repo.refreshOne(ch) })
+                        TvButton(if (confirmId == ch.id) "Sure? Press again" else "Remove", {
+                            if (confirmId == ch.id) { Repo.removeChannel(ch); confirmId = null } else confirmId = ch.id
+                        })
+                    }
                 }
             }
         }

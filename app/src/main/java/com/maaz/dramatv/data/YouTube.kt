@@ -32,8 +32,9 @@ object YouTube {
     @Volatile
     var warning: String = ""
 
-    class Trace {
+    class Trace(val onProgress: ((String) -> Unit)? = null) {
         private val steps = ArrayList<String>()
+        fun progress(s: String) { try { onProgress?.invoke(s) } catch (e: Exception) { } }
         fun add(s: String) { steps.add(s) }
         override fun toString(): String = steps.joinToString(" | ")
     }
@@ -203,13 +204,85 @@ object YouTube {
         return Channel(f.id, title.ifBlank { handle?.removePrefix("@") ?: f.id }, f.thumb)
     }
 
+    // ------------------------------------------------------------------ finding OFFICIAL channels
+
+    class Hit(val id: String, val title: String, val verified: Boolean, val subs: Double, val thumb: String?)
+
+    private fun subsOf(s: String): Double {
+        val m = Regex("([0-9]+(?:\\.[0-9]+)?)\\s*([KMB])?\\s*subscribers", RegexOption.IGNORE_CASE).find(s) ?: return 0.0
+        val n = m.groupValues[1].toDoubleOrNull() ?: return 0.0
+        return n * when (m.groupValues[2].uppercase()) { "K" -> 1e3; "M" -> 1e6; "B" -> 1e9; else -> 1.0 }
+    }
+
+    /** YouTube's own channel search (filtered to channels): who they are, whether they carry the verified badge, and how big they are. */
+    fun searchChannels(query: String, t: Trace): List<Hit> {
+        val url = "https://www.youtube.com/results?search_query=" + java.net.URLEncoder.encode(query, "UTF-8") + "&sp=EgIQAg%3D%3D"
+        val html = try { retry(2) { http(url) } } catch (e: Exception) { t.add("search: ${e.message}"); return emptyList() }
+        val json = extractJson(html, "ytInitialData") ?: run { t.add("search: no data"); return emptyList() }
+        val out = ArrayList<Hit>()
+        fun scan(n: Any?) {
+            when (n) {
+                is JSONObject -> {
+                    val c = n.optJSONObject("channelRenderer")
+                    if (c != null) {
+                        val id = c.optString("channelId")
+                        val title = text(c.optJSONObject("title"))
+                        if (id.startsWith("UC") && title.isNotBlank()) {
+                            val badges = c.optJSONArray("ownerBadges")?.toString() ?: ""
+                            val subs = subsOf(c.optJSONObject("subscriberCountText")?.optString("simpleText") ?: "")
+                                .takeIf { it > 0 } ?: subsOf(c.optJSONObject("videoCountText")?.optString("simpleText") ?: "")
+                            var th = c.optJSONObject("thumbnail")?.optJSONArray("thumbnails")?.optJSONObject(0)?.optString("url")
+                            if (th != null && th.startsWith("//")) th = "https:$th"
+                            out.add(Hit(id, title, badges.contains("VERIFIED"), subs, th))
+                        }
+                    }
+                    val keys = n.keys()
+                    while (keys.hasNext()) scan(n.opt(keys.next()))
+                }
+                is JSONArray -> for (i in 0 until n.length()) scan(n.opt(i))
+            }
+        }
+        scan(JSONObject(json))
+        return out
+    }
+
+    private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+
+    private fun sameName(title: String, want: String): Boolean {
+        val a = norm(title); val b = norm(want)
+        return a.isNotEmpty() && b.isNotEmpty() && (a == b || a.startsWith(b) && a.length <= b.length + 6 || b.startsWith(a) && b.length <= a.length + 6)
+    }
+
+    class Official(val channel: Channel, val note: String)
+
+    /**
+     * Resolves a channel from the built-in directory. Channels whose handle was checked by hand are trusted once the
+     * name matches. Everything else must be the verified-badge channel that YouTube search returns for that name.
+     */
+    fun resolveOfficial(name: String, handle: String?, id: String?, apiKey: String, t: Trace): Official {
+        if (id != null || handle != null) {
+            val ch = resolve(id ?: handle!!, apiKey, t)
+            if (id != null || sameName(ch.title, name)) return Official(ch, "checked")
+            t.add("handle $handle is now \"${ch.title}\", not $name")
+        }
+        val hits = searchChannels(name, t)
+        val best = hits.filter { it.verified && sameName(it.title, name) }.maxByOrNull { it.subs }
+        if (best != null) return Official(Channel(best.id, best.title, best.thumb), "verified badge")
+        val any = hits.firstOrNull { sameName(it.title, name) }
+        throw IOException(
+            if (any != null) "\"$name\": the only match has no verified badge, so it may be a fake - not added."
+            else "Couldn't confirm an official \"$name\" channel (${t}) - not added."
+        )
+    }
+
     // ------------------------------------------------------------------ loading videos
 
     fun fetchVideos(ch: Channel, apiKey: String, known: Set<String>, full: Boolean, t: Trace): List<Video> {
         warning = ""
+        t.progress("Contacting YouTube...")
         if (apiKey.isNotBlank()) {
             try {
-                return viaApi(ch, apiKey, known, full)
+                return viaApi(ch, apiKey, known, full, t)
             } catch (e: Exception) {
                 warning = "API key problem (${e.message}); used other routes."
                 t.add("API: ${e.message}")
@@ -225,6 +298,7 @@ object YouTube {
             )
         }
         var rssList: List<Triple<String, String, Long>> = emptyList()
+        t.progress("Reading the channel feed...")
         for ((label, url) in feeds) {
             try {
                 val list = retry(2) { rss(url).entries }
@@ -237,7 +311,8 @@ object YouTube {
         // 2) the channel page + its "load more" calls: the whole catalogue, no API key needed
         var web: List<Triple<String, String, Long>> = emptyList()
         try {
-            web = webCatalog(ch, known, full || known.size < 150)
+            t.progress("Loading the catalogue...")
+            web = webCatalog(ch, known, full || known.size < 150, t)
             if (web.isEmpty()) t.add("channel page: no videos found")
         } catch (e: Exception) {
             t.add("channel page: ${e.message}")
@@ -258,7 +333,7 @@ object YouTube {
     private val tokenRegex = Regex("\"continuationCommand\":\\{\"token\":\"([^\"]+)\"")
 
     /** Walks the channel's /videos page and its continuation pages. Returns (id, title) newest first. */
-    private fun webCatalog(ch: Channel, known: Set<String>, full: Boolean): List<Triple<String, String, Long>> {
+    private fun webCatalog(ch: Channel, known: Set<String>, full: Boolean, t: Trace): List<Triple<String, String, Long>> {
         val url = if (ch.isPlaylist) "https://www.youtube.com/playlist?list=${ch.id}"
         else "https://www.youtube.com/playlist?list=UU${ch.id.substring(2)}"
         val html = retry(2) { http(url) }
@@ -286,13 +361,14 @@ object YouTube {
             var anyNew = false
             for ((id, td) in newIds) { if (id !in found) { found[id] = td; if (id !in known) anyNew = true } }
             if (found.size == before) break
+            t.progress("Loading the catalogue... ${found.size} videos so far")
             token = tokenRegex.findAll(resp).lastOrNull()?.groupValues?.get(1)
             if (!full && !anyNew) break
         }
         return found.entries.map { Triple(it.key, it.value.first, it.value.second) }
     }
 
-    private fun viaApi(ch: Channel, apiKey: String, known: Set<String>, full: Boolean): List<Video> {
+    private fun viaApi(ch: Channel, apiKey: String, known: Set<String>, full: Boolean, tr: Trace): List<Video> {
         val pid = if (ch.isPlaylist) ch.id else "UU" + ch.id.substring(2)
         val out = ArrayList<Video>()
         val durs = HashMap<String, Long>()
@@ -316,6 +392,7 @@ object YouTube {
             }
             token = j.optString("nextPageToken").ifBlank { null }
             pages++
+            tr.progress("Loading the catalogue... ${out.size} videos so far")
             if (!full && newOnPage == 0) break
         } while (token != null && pages < 60)
         // durations (ISO 8601, e.g. PT42M10S) decide episode vs. teaser

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -36,13 +37,13 @@ import com.maaz.dramatv.data.CATEGORIES
 import com.maaz.dramatv.data.Repo
 import com.maaz.dramatv.data.Series
 import com.maaz.dramatv.data.Video
-import com.maaz.dramatv.data.dramaSeries
 import com.maaz.dramatv.data.teaserAfter
 
 sealed interface Screen {
     data object Home : Screen
     data object Dramas : Screen
     data object Channels : Screen
+    data object Discover : Screen
     data object Search : Screen
     data object Settings : Screen
     data object Vpn : Screen
@@ -58,10 +59,9 @@ fun App() {
     val current = stack.last()
     val videos by Repo.videos.collectAsState()
     val channels by Repo.channels.collectAsState()
-    // only "Dramas" channels are grouped into series by episode number; other categories are plain video lists
-    val series = remember(videos, channels) {
-        dramaSeries(channels, videos)
-    }
+    val ready by Repo.ready.collectAsState()
+    // only "Dramas" channels are grouped into series by episode number (built in the background); other categories are plain video lists
+    val series by Repo.series.collectAsState()
     val otherCats = remember(channels) { channels.map { it.category }.filter { it != "Dramas" }.distinct().sortedBy { CATEGORIES.indexOf(it) } }
     val chName = remember(channels) { channels.associate { it.id to it.title } }
 
@@ -119,6 +119,11 @@ fun App() {
     BackHandler(enabled = stack.size == 1 && !confirmExit) { confirmExit = true }
     BackHandler(enabled = confirmExit) { confirmExit = false }
 
+    if (!ready) {
+        Splash()
+        return
+    }
+
     if (current is Screen.Player) {
         PlayerScreen(current.queue, current.index) { stack.removeAt(stack.lastIndex) }
         return
@@ -145,6 +150,7 @@ fun App() {
                 )
                 is Screen.Dramas -> DramasScreen(series, { push(Screen.Detail(it.key)) }, { tab(Screen.Channels) })
                 is Screen.Channels -> ChannelsScreen(series, videos) { push(Screen.Phone) }
+                is Screen.Discover -> DiscoverScreen()
                 is Screen.Search -> SearchScreen(series, videos, { push(Screen.Detail(it.key)) }, { playVideo(it) })
                 is Screen.Settings -> SettingsScreen({ push(Screen.Vpn) }, { push(Screen.Phone) })
                 is Screen.Vpn -> VpnScreen { push(Screen.Phone) }
@@ -161,6 +167,23 @@ fun App() {
     if (confirmExit) {
         ExitDialog(onStay = { confirmExit = false }, onExit = { (ctx as? Activity)?.finish() })
     }
+    }
+}
+
+/** Shown for the moment it takes to read the saved library, instead of a black screen. */
+@Composable
+private fun Splash() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Txt("My", 52, C.green, true)
+                Txt("TV", 52, C.text, true)
+            }
+            androidx.compose.material3.CircularProgressIndicator(
+                color = C.green, trackColor = androidx.compose.ui.graphics.Color(0x33FFFFFF),
+                strokeWidth = 4.dp, modifier = Modifier.width(40.dp).height(40.dp),
+            )
+        }
     }
 }
 
@@ -199,6 +222,7 @@ private fun TopNav(selected: Screen, cats: List<String>, onSelect: (Screen) -> U
             "Home" to Screen.Home,
             "Dramas" to Screen.Dramas,
         ).plus(cats.map { it to Screen.Category(it) }).plus(listOf(
+            "Discover" to Screen.Discover,
             "Channels" to Screen.Channels,
             "Search" to Screen.Search,
             "Settings" to Screen.Settings,

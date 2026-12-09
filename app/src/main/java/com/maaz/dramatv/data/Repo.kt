@@ -14,6 +14,11 @@ import java.io.File
 import android.net.VpnService
 import com.maaz.dramatv.net.VpnManager
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicInteger
 
 /** App-wide state + JSON persistence (no database needed). */
 object Repo {
@@ -28,6 +33,20 @@ object Repo {
     val favorites = MutableStateFlow<Set<String>>(emptySet())
     val status = MutableStateFlow("")
     val busy = MutableStateFlow(false)
+    /** False until the saved library has been read from disk (the app shows a splash meanwhile). */
+    val ready = MutableStateFlow(false)
+    /** Dramas grouped into series, built off the main thread whenever channels or videos change. */
+    val series = MutableStateFlow<List<Series>>(emptyList())
+
+    /** What each channel's refresh is doing right now / did last: state = queued | running | done | error. */
+    data class RefreshInfo(val state: String, val text: String, val at: Long = System.currentTimeMillis())
+    val refreshInfo = MutableStateFlow<Map<String, RefreshInfo>>(emptyMap())
+    private fun setInfo(id: String, state: String, text: String) { refreshInfo.value = refreshInfo.value + (id to RefreshInfo(state, text)) }
+
+    /** Channel order is the saved order of [channels]; with auto-sort on, the most-watched channels float to the top. */
+    val autoSort = MutableStateFlow(false)
+    private val useCounts = HashMap<String, Int>()
+    fun usesOf(id: String): Int = useCounts[id] ?: 0
 
     val apiKey = MutableStateFlow("")
     val adBlock = MutableStateFlow(true)
@@ -50,15 +69,31 @@ object Repo {
         vpnConfig.value = prefs.getString("vpnConf", "") ?: ""
         vpnPerApp.value = prefs.getBoolean("vpnPerApp", true)
         playTeasers.value = prefs.getBoolean("teasers", true)
+        autoSort.value = prefs.getBoolean("autoSort", false)
         favorites.value = (prefs.getStringSet("favs", emptySet()) ?: emptySet()).toSet()
         try {
             val o = JSONObject(prefs.getString("seen", "{}") ?: "{}")
             seen.value = o.keys().asSequence().associateWith { o.getInt(it) }
         } catch (e: Exception) { }
+        try {
+            val o = JSONObject(prefs.getString("uses", "{}") ?: "{}")
+            o.keys().forEach { useCounts[it] = o.getInt(it) }
+        } catch (e: Exception) { }
 
-        // everything (channels, indexed videos, favourites, progress) is kept across updates; only the downloaded APK is cleaned up
-        try { File(app.cacheDir, "updates").deleteRecursively() } catch (e: Exception) { }
+        // the heavy part (reading and parsing thousands of saved videos) runs in the background so the first screen appears at once
+        scope.launch {
+            // everything (channels, indexed videos, favourites, progress) is kept across updates; only the downloaded APK is cleaned up
+            try { File(app.cacheDir, "updates").deleteRecursively() } catch (e: Exception) { }
+            loadFiles()
+            if (System.currentTimeMillis() - prefs.getLong("lastRefresh", 0L) > 30 * 60 * 1000L) refreshAll()
+            combine(channels, videos) { c, v -> dramaSeries(c, v) }.conflate().collect {
+                series.value = it
+                ready.value = true
+            }
+        }
+    }
 
+    private fun loadFiles() {
         try {
             val a = JSONArray(file("channels.json").takeIf { it.exists() }?.readText() ?: "[]")
             channels.value = (0 until a.length()).map { i ->
@@ -70,13 +105,6 @@ object Repo {
             }
         } catch (e: Exception) { }
         try {
-            val a = JSONArray(file("videos.json").takeIf { it.exists() }?.readText() ?: "[]")
-            videos.value = (0 until a.length()).map { i ->
-                val o = a.getJSONObject(i)
-                Video.create(o.getString("i"), o.getString("c"), o.getString("t"), o.optLong("p"), o.optLong("d"))
-            }
-        } catch (e: Exception) { }
-        try {
             val o = JSONObject(file("progress.json").takeIf { it.exists() }?.readText() ?: "{}")
             val m = HashMap<String, Progress>()
             o.keys().forEach { k ->
@@ -85,8 +113,13 @@ object Repo {
             }
             progress.value = m
         } catch (e: Exception) { }
-
-        if (System.currentTimeMillis() - prefs.getLong("lastRefresh", 0L) > 30 * 60 * 1000L) refreshAll()
+        try {
+            val a = JSONArray(file("videos.json").takeIf { it.exists() }?.readText() ?: "[]")
+            videos.value = (0 until a.length()).map { i ->
+                val o = a.getJSONObject(i)
+                Video.create(o.getString("i"), o.getString("c"), o.getString("t"), o.optLong("p"), o.optLong("d"))
+            }
+        } catch (e: Exception) { }
     }
 
     // ---------- settings ----------
@@ -157,16 +190,32 @@ object Repo {
     }
 
     // ---------- channels ----------
+    private val jobLock = Mutex()
+    private val jobs = AtomicInteger(0)
+
+    /** Runs background channel work one job at a time, so pressing Refresh on two channels never gets silently ignored. */
+    private fun runJob(block: suspend () -> Unit) {
+        jobs.incrementAndGet()
+        busy.value = true
+        scope.launch {
+            try { jobLock.withLock { block() } } finally { if (jobs.decrementAndGet() == 0) busy.value = false }
+        }
+    }
+
     suspend fun addChannel(input: String, category: String = "Dramas"): String = withContext(Dispatchers.IO) {
         val t = YouTube.Trace()
         val ch = YouTube.resolve(input, apiKey.value, t).copy(category = category)
-        if (channels.value.any { it.id == ch.id }) return@withContext "\"${ch.title}\" is already added"
+        finishAdd(ch, category, "")
+    }
+
+    private fun finishAdd(ch: Channel, category: String, how: String): String {
+        if (channels.value.any { it.id == ch.id }) return "\"${ch.title}\" is already added"
         channels.value = channels.value + ch
         saveChannels()
-        try {
+        return try {
             val n = refreshChannel(ch, true)
             val w = YouTube.warning
-            "Added \"${ch.title}\" ($category) - $n videos found" + if (w.isNotBlank()) ". $w" else ""
+            "Added \"${ch.title}\" ($category$how) - $n videos found" + if (w.isNotBlank()) ". $w" else ""
         } catch (e: Exception) {
             // keep the channel; the user can press Refresh later
             "Added \"${ch.title}\" but couldn't load its videos yet: ${e.message}. Press Refresh on the channel to retry."
@@ -174,12 +223,32 @@ object Repo {
     }
 
     fun addChannelAsync(input: String, category: String = "Dramas") {
-        if (busy.value) return
-        busy.value = true
         status.value = "Adding channel..."
-        scope.launch {
+        runJob {
             status.value = try { addChannel(input, category) } catch (e: Exception) { "Couldn't add: ${e.message}" }
-            busy.value = false
+        }
+    }
+
+    /** Adds channels from the built-in directory, one after another, each checked for being the official one. */
+    fun addRecommended(recs: List<Rec>, category: String) {
+        if (recs.isEmpty()) return
+        runJob {
+            val notes = ArrayList<String>()
+            recs.forEachIndexed { i, r ->
+                status.value = "Checking ${r.name} (${i + 1}/${recs.size})..."
+                try {
+                    val off = withContext(Dispatchers.IO) { YouTube.resolveOfficial(r.name, r.handle, r.id, apiKey.value, YouTube.Trace()) }
+                    val ch = off.channel.copy(category = category)
+                    if (channels.value.any { it.id == ch.id }) notes.add("${r.name}: already added")
+                    else {
+                        status.value = "Adding ${ch.title} (${i + 1}/${recs.size})..."
+                        notes.add(withContext(Dispatchers.IO) { finishAdd(ch, category, ", ${off.note}") })
+                    }
+                } catch (e: Exception) {
+                    notes.add("${r.name}: ${e.message}")
+                }
+            }
+            status.value = notes.joinToString("  |  ")
         }
     }
 
@@ -193,6 +262,39 @@ object Repo {
         scope.launch { saveChannels() }
     }
 
+    // ---------- channel order ----------
+    /** Called when a video of this channel is played; with auto-sort on, busier channels move up. */
+    fun recordUse(channelId: String) {
+        useCounts[channelId] = (useCounts[channelId] ?: 0) + 1
+        prefs.edit().putString("uses", JSONObject(useCounts as Map<*, *>).toString()).apply()
+        if (autoSort.value) applyAutoSort()
+    }
+
+    private fun applyAutoSort() {
+        val cur = channels.value
+        val sorted = cur.sortedByDescending { useCounts[it.id] ?: 0 }   // stable: ties keep their manual order
+        if (sorted != cur) { channels.value = sorted; scope.launch { saveChannels() } }
+    }
+
+    fun setAutoSort(on: Boolean) {
+        autoSort.value = on
+        prefs.edit().putBoolean("autoSort", on).apply()
+        if (on) applyAutoSort()
+    }
+
+    /** Swaps a channel with its neighbour in the list the user is looking at. Moving by hand turns auto-sort off. */
+    fun swapChannels(id: String, neighborId: String) {
+        val l = channels.value.toMutableList()
+        val i = l.indexOfFirst { it.id == id }
+        val j = l.indexOfFirst { it.id == neighborId }
+        if (i < 0 || j < 0) return
+        java.util.Collections.swap(l, i, j)
+        channels.value = l
+        if (autoSort.value) { autoSort.value = false; prefs.edit().putBoolean("autoSort", false).apply() }
+        scope.launch { saveChannels() }
+    }
+
+    // ---------- refreshing ----------
     /** Channels marked "VPN" are fetched through the VPN too (switched on for the fetch, then off again). */
     private fun <T> withChannelVpn(ch: Channel, block: () -> T): T {
         val conf = vpnConfig.value
@@ -202,10 +304,14 @@ object Repo {
             status.value = "${ch.title}: open one of its videos once to allow the VPN permission, then refresh."
             return block()
         }
+        setInfo(ch.id, "running", "Connecting the VPN...")
         VpnManager.autoConnected = true
         VpnManager.connect(app, conf, vpnPerApp.value)
         val ok = runBlocking { VpnManager.awaitConnected(25000) }
-        if (ok) Thread.sleep(1500)
+        if (ok) {
+            setInfo(ch.id, "running", "Checking the VPN connection...")
+            runBlocking { VpnManager.waitForTraffic(15000) }
+        }
         try {
             return block()
         } finally {
@@ -213,11 +319,29 @@ object Repo {
         }
     }
 
-    private fun refreshChannel(ch: Channel, first: Boolean): Int = withChannelVpn(ch) { refreshChannelNow(ch, first) }
+    private fun refreshChannel(ch: Channel, first: Boolean): Int {
+        val before = videos.value.count { it.channelId == ch.id }
+        setInfo(ch.id, "running", "Starting...")
+        try {
+            val n = withChannelVpn(ch) { refreshChannelNow(ch, first) }
+            val added = n - before
+            setInfo(
+                ch.id, "done",
+                if (added > 0) "Updated: $added new video${if (added == 1) "" else "s"} ($n total)" else "Already up to date ($n videos)",
+            )
+            return n
+        } catch (e: Exception) {
+            setInfo(ch.id, "error", "Failed: ${e.message}")
+            throw e
+        }
+    }
 
     private fun refreshChannelNow(ch: Channel, first: Boolean): Int {
         val known = videos.value.filter { it.channelId == ch.id }.map { it.id }.toSet()
-        val fetched = YouTube.fetchVideos(ch, apiKey.value, known, first || known.isEmpty() || known.size < 150, YouTube.Trace())
+        val fetched = YouTube.fetchVideos(
+            ch, apiKey.value, known, first || known.isEmpty() || known.size < 150,
+            YouTube.Trace { setInfo(ch.id, "running", it) },
+        )
         val existing = videos.value.map { it.id }.toHashSet()
         val add = fetched.filter { it.id !in existing }
         // older entries saved without a duration get it now, so teasers vs. real episodes are re-judged
@@ -225,43 +349,52 @@ object Repo {
         val old = videos.value
         val needsUpd = old.any { it.durationSec == 0L && upd.containsKey(it.id) }
         if (add.isNotEmpty() || needsUpd) {
+            setInfo(ch.id, "running", "Saving ${add.size} new videos...")
             videos.value = old.map { v -> if (v.durationSec == 0L) upd[v.id] ?: v else v } + add
             saveVideos()
         }
         return videos.value.count { it.channelId == ch.id }
     }
 
+    @Volatile private var allRunning = false
+
     fun refreshAll() {
-        if (busy.value) return
-        busy.value = true
-        scope.launch {
-            val errors = ArrayList<String>()
-            for (ch in channels.value) {
-                status.value = "Updating ${ch.title}..."
-                try {
-                    refreshChannel(ch, false)
-                    if (YouTube.warning.isNotBlank()) errors.add(YouTube.warning)
-                } catch (e: Exception) {
-                    errors.add("${ch.title}: ${e.message}")
+        if (allRunning) return
+        allRunning = true
+        val list = channels.value
+        list.forEach { setInfo(it.id, "queued", "Waiting for its turn...") }
+        runJob {
+            try {
+                val errors = ArrayList<String>()
+                list.forEachIndexed { i, ch ->
+                    status.value = "Updating ${i + 1}/${list.size}: ${ch.title}"
+                    try {
+                        withContext(Dispatchers.IO) { refreshChannel(ch, false) }
+                        if (YouTube.warning.isNotBlank()) errors.add(YouTube.warning)
+                    } catch (e: Exception) {
+                        errors.add("${ch.title}: ${e.message}")
+                    }
                 }
+                prefs.edit().putLong("lastRefresh", System.currentTimeMillis()).apply()
+                status.value = if (errors.isEmpty()) "All ${list.size} channels up to date" else errors.distinct().joinToString(" | ")
+            } finally {
+                allRunning = false
             }
-            prefs.edit().putLong("lastRefresh", System.currentTimeMillis()).apply()
-            status.value = if (errors.isEmpty()) "Up to date" else errors.distinct().joinToString(" | ")
-            busy.value = false
         }
     }
 
     fun refreshOne(ch: Channel) {
-        if (busy.value) return
-        busy.value = true
-        scope.launch {
+        val cur = refreshInfo.value[ch.id]?.state
+        if (cur == "running" || cur == "queued") return   // already on its way
+        setInfo(ch.id, "queued", if (busy.value) "Waiting for the current update to finish..." else "Starting...")
+        runJob {
+            status.value = "Updating ${ch.title}..."
             status.value = try {
-                refreshChannel(ch, false)
+                withContext(Dispatchers.IO) { refreshChannel(ch, false) }
                 YouTube.warning.ifBlank { "${ch.title} updated" }
             } catch (e: Exception) {
                 "${ch.title}: ${e.message}"
             }
-            busy.value = false
         }
     }
 

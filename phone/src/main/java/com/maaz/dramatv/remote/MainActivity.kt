@@ -382,7 +382,7 @@ fun ManageTab(conn: Conn, toast: (String) -> Unit, onForget: () -> Unit) {
     var st by remember { mutableStateOf<JSONObject?>(null) }
     var newUrl by remember { mutableStateOf("") }
     var newCat by remember { mutableStateOf("Dramas") }
-    val cats = remember { listOf("Dramas", "News", "Shows", "Music", "Other") }
+    val cats = remember { listOf("Dramas", "News", "Sports", "Vloggers", "Shows", "Music", "Other") }
     var keyText by remember { mutableStateOf("") }
     var domText by remember { mutableStateOf("") }
     var vpnText by remember { mutableStateOf("") }
