@@ -33,6 +33,7 @@ import com.maaz.dramatv.net.AdBlocker
 import com.maaz.dramatv.net.Remote
 import com.maaz.dramatv.net.RemoteHost
 import com.maaz.dramatv.net.VpnManager
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 // ------------------------------------------------------------------ Settings
@@ -139,6 +140,8 @@ fun VpnScreen(onPhone: () -> Unit) {
     val perApp by Repo.vpnPerApp.collectAsState()
     val state by VpnManager.state.collectAsState()
     val endpoint = VpnManager.endpoint(conf)
+    var warpMsg by remember { mutableStateOf("") }
+    val warpScope = androidx.compose.runtime.rememberCoroutineScope()
     val installed = remember { knownVpnApps.filter { launchIntent(ctx, it.second) != null } }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -174,6 +177,23 @@ fun VpnScreen(onPhone: () -> Unit) {
                 if (perApp) "Only route MyTV through VPN: ON (recommended)" else "Route the whole TV through VPN",
                 { Repo.setVpnPerApp(!perApp) },
             )
+            TvButton(
+                "Get free Cloudflare WARP config",
+                {
+                    warpMsg = "Registering with Cloudflare..."
+                    warpScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        warpMsg = try {
+                            val c = com.maaz.dramatv.net.Warp.createConfig()
+                            val bad = VpnManager.validate(c)
+                            if (bad != null) "Got a config but it isn't valid: $bad" else { Repo.setVpnConfig(c); "Saved. Press Connect." }
+                        } catch (e: Exception) {
+                            "Couldn't get a WARP config: ${e.message}"
+                        }
+                    }
+                },
+            )
+            if (warpMsg.isNotBlank()) Txt(warpMsg, 15, C.text)
+            Txt("WARP is free and needs no account, but it exits in your own country, so it won't unlock videos blocked by country.", 13, C.sub)
             if (conf.isNotBlank()) TvButton("Delete saved config", { VpnManager.disconnect(); Repo.setVpnConfig("") })
         }
 

@@ -516,6 +516,7 @@ fun ManageTab(conn: Conn, toast: (String) -> Unit, onForget: () -> Unit) {
                         Text("Only route MyTV through VPN", modifier = Modifier.weight(1f))
                         Switch(checked = vpn?.optBoolean("perApp") ?: true, onCheckedChange = { act("vpnPerApp", JSONObject().put("on", it)) })
                     }
+                    OutlinedButton(onClick = { act("warp") }) { Text("Get free Cloudflare WARP config") }
                     OutlinedButton(onClick = { picker.launch("*/*") }) { Text("Import .conf file from this phone") }
                     OutlinedTextField(
                         value = vpnText, onValueChange = { vpnText = it }, minLines = 3,

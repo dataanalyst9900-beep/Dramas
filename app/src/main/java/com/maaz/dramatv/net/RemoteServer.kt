@@ -239,6 +239,17 @@ object Api {
                     ok("VPN config saved")
                 }
             }
+            "warp" -> {
+                try {
+                    val c = Warp.createConfig()
+                    val bad = VpnManager.validate(c)
+                    if (bad != null) err("Got a config but it isn't valid: $bad") else {
+                        Repo.setVpnConfig(c)
+                        Remote.note("WARP VPN config saved")
+                        ok("Free Cloudflare WARP config saved. Press Connect.")
+                    }
+                } catch (e: Exception) { err("Couldn't get a WARP config: ${e.message}") }
+            }
             "vpnPerApp" -> { Repo.setVpnPerApp(j.optBoolean("on", true)); ok("Saved") }
             "vpnConnect" -> {
                 if (Repo.vpnConfig.value.isBlank()) err("No VPN config saved yet") else {
