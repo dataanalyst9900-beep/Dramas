@@ -122,14 +122,14 @@ fun HomeScreen(
 @Composable
 private fun ResumeCard(r: ResumeItem, onClick: () -> Unit) {
     val p = r.prog
-    Column(Modifier.width(300.dp)) {
+    Column(Modifier.width(210.dp)) {
         Focusable(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
             Img(r.ep.thumb, Modifier.fillMaxSize())
             Box(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDD000000))))
                     .padding(start = 12.dp, end = 12.dp, top = 24.dp, bottom = 14.dp)
-            ) { Txt("Episode ${r.ep.episode}", 15, bold = true) }
+            ) { Txt("Episode ${r.ep.episode}", 13, bold = true) }
             // play glyph so it reads as "resume"
             Box(
                 Modifier.align(Alignment.Center).background(Color(0x99000000), RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 8.dp)
@@ -137,10 +137,10 @@ private fun ResumeCard(r: ResumeItem, onClick: () -> Unit) {
             if (p != null) ProgressBar(p.fraction, Modifier.align(Alignment.BottomStart))
         }
         Spacer(Modifier.height(8.dp))
-        Txt(r.series.title, 16, bold = true, maxLines = 1)
+        Txt(r.series.title, 14, bold = true, maxLines = 1)
         Txt(
             if (p != null) "${((p.dur - p.pos) / 60).coerceAtLeast(1)} min left" else "Up next",
-            13, C.green, true, maxLines = 1,
+            12, C.green, true, maxLines = 1,
         )
     }
 }

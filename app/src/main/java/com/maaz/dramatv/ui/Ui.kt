@@ -172,7 +172,7 @@ fun ProgressBar(fraction: Float, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun VideoCard(v: Video, subtitle: String, frac: Float, onClick: () -> Unit, modifier: Modifier = Modifier.width(264.dp)) {
+fun VideoCard(v: Video, subtitle: String, frac: Float, onClick: () -> Unit, modifier: Modifier = Modifier.width(176.dp)) {
     Column(modifier) {
         Focusable(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
             Img(v.thumb, Modifier.fillMaxSize())
@@ -192,7 +192,7 @@ fun VideoCard(v: Video, subtitle: String, frac: Float, onClick: () -> Unit, modi
 }
 
 @Composable
-fun SeriesCard(s: Series, subtitle: String, onClick: () -> Unit, modifier: Modifier = Modifier.width(264.dp), badge: String? = null) {
+fun SeriesCard(s: Series, subtitle: String, onClick: () -> Unit, modifier: Modifier = Modifier.width(176.dp), badge: String? = null) {
     Column(modifier) {
         Focusable(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
             Img(s.thumb, Modifier.fillMaxSize())
@@ -200,7 +200,7 @@ fun SeriesCard(s: Series, subtitle: String, onClick: () -> Unit, modifier: Modif
                 Modifier.align(Alignment.BottomStart).fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDD000000))))
                     .padding(horizontal = 10.dp, vertical = 8.dp)
-            ) { Txt("${s.episodes.size} episodes", 13, bold = true) }
+            ) { Txt("${s.episodes.size} episodes", 11, bold = true) }
             if (badge != null) {
                 Box(
                     Modifier.align(Alignment.TopStart).padding(8.dp)
@@ -209,18 +209,18 @@ fun SeriesCard(s: Series, subtitle: String, onClick: () -> Unit, modifier: Modif
             }
         }
         Spacer(Modifier.height(8.dp))
-        Txt(s.title, 16, bold = true, maxLines = 1)
-        Txt(subtitle, 13, C.sub, maxLines = 1)
+        Txt(s.title, 14, bold = true, maxLines = 1)
+        Txt(subtitle, 12, C.sub, maxLines = 1)
     }
 }
 
 @Composable
 fun Rail(title: String, content: LazyListScope.() -> Unit) {
-    Column(Modifier.padding(top = 18.dp)) {
-        Txt(title, 22, bold = true, modifier = Modifier.padding(start = 48.dp, bottom = 10.dp))
+    Column(Modifier.padding(top = 10.dp)) {
+        Txt(title, 19, bold = true, modifier = Modifier.padding(start = 48.dp, bottom = 6.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = 48.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             content = content,
         )
     }

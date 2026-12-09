@@ -93,7 +93,7 @@ fun DramasScreen(series: List<Series>, onSeries: (Series) -> Unit, onChannels: (
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
-                            Img(s.thumb, Modifier.width(168.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)))
+                            Img(s.thumb, Modifier.width(120.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)))
                             Column(Modifier.weight(1f)) {
                                 Txt(s.title, 22, bold = true, maxLines = 2)
                                 Txt("Latest: Episode ${s.newest.episode}", 16, C.accent, true)
@@ -165,7 +165,7 @@ fun DetailScreen(s: Series, channelName: String, onPlay: (Series, Int) -> Unit) 
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Box(Modifier.width(190.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))) {
+                        Box(Modifier.width(150.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))) {
                             Img(v.thumb, Modifier.fillMaxSize())
                             if (p != null && p.watched != true) ProgressBar(p.fraction, Modifier.align(Alignment.BottomStart))
                         }
@@ -269,7 +269,7 @@ fun CategoryScreen(name: String, onPlay: (List<Video>, Int) -> Unit) {
         }
         if (list.isEmpty()) Txt("No videos yet. Press Refresh on the channel (Channels tab).", 18, C.sub)
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(250.dp),
+            columns = GridCells.Adaptive(180.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             contentPadding = PaddingValues(bottom = 40.dp),
@@ -302,7 +302,7 @@ fun SearchScreen(series: List<Series>, videos: List<Video>, onSeries: (Series) -
             modifier = Modifier.fillMaxWidth(),
             )
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(250.dp),
+            columns = GridCells.Adaptive(180.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             contentPadding = PaddingValues(bottom = 40.dp),
