@@ -48,6 +48,11 @@ object YouTube {
         c.setRequestProperty("User-Agent", ua)
         c.setRequestProperty("Accept-Language", "en-US,en;q=0.9")
         c.setRequestProperty("Cookie", "CONSENT=YES+1; SOCS=CAI")
+        // lets a key restricted to "Android apps" in Google Cloud be accepted (package name + signing certificate SHA-1)
+        if (url.startsWith("https://www.googleapis.com/")) {
+            c.setRequestProperty("X-Android-Package", "com.maaz.mytv")
+            c.setRequestProperty("X-Android-Cert", "E97931EC8429C9FDF6495E19A9567C50BD31C103")
+        }
         if (postJson != null) {
             c.requestMethod = "POST"
             c.doOutput = true
