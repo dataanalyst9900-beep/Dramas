@@ -1,6 +1,8 @@
 package com.maaz.dramatv.ui
 
+import android.app.Activity
 import android.content.Intent
+import android.net.VpnService
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -9,6 +11,8 @@ import android.view.MotionEvent
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +56,7 @@ import com.maaz.dramatv.net.NowPlaying
 import com.maaz.dramatv.net.QuietChromeClient
 import com.maaz.dramatv.net.Remote
 import com.maaz.dramatv.net.RemoteCmd
+import com.maaz.dramatv.net.VpnManager
 import kotlinx.coroutines.delay
 
 private const val PLAYER_HTML = """<!DOCTYPE html><html><head>
@@ -104,8 +109,70 @@ fun PlayerScreen(queueIds: List<String>, startIndex: Int, onExit: () -> Unit) {
     }
     if (queue.isEmpty()) {
         LaunchedEffect(Unit) { onExit() }
-    } else {
+        return
+    }
+    val ctx = LocalContext.current
+    val first = queue[startIndex.coerceIn(0, queue.lastIndex)]
+    // VPN is used only for channels the user switched "VPN" on for (e.g. @ARYDigital)
+    val needVpn = remember { Repo.channels.value.firstOrNull { it.id == first.channelId }?.useVpn == true }
+    var phase by remember { mutableStateOf(if (needVpn) "start" else "ready") }
+    var attempt by remember { mutableIntStateOf(0) }
+    var msg by remember { mutableStateOf("") }
+    var skipVpn by remember { mutableStateOf(false) }
+    val retryFr = remember { FocusRequester() }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == Activity.RESULT_OK) attempt++ else { phase = "failed"; msg = "VPN permission was not granted." }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            if (VpnManager.autoConnected) {
+                VpnManager.autoConnected = false
+                VpnManager.disconnect()
+            }
+        }
+    }
+    LaunchedEffect(attempt) {
+        if (!needVpn || skipVpn) return@LaunchedEffect
+        phase = "start"
+        val conf = Repo.vpnConfig.value
+        if (conf.isBlank()) {
+            phase = "failed"; msg = "This channel is set to use the VPN, but no VPN config is imported yet (Settings > VPN)."
+            return@LaunchedEffect
+        }
+        if (VpnManager.state.value == "Connected") { phase = "ready"; return@LaunchedEffect }
+        val i = VpnService.prepare(ctx)
+        if (i != null) { phase = "permission"; launcher.launch(i); return@LaunchedEffect }
+        phase = "connecting"
+        VpnManager.autoConnected = true
+        VpnManager.connect(ctx, conf, Repo.vpnPerApp.value)
+        if (VpnManager.awaitConnected(25000)) phase = "ready"
+        else {
+            phase = "failed"
+            msg = VpnManager.state.value.takeIf { it.startsWith("Failed") } ?: "VPN did not connect in time."
+        }
+    }
+    LaunchedEffect(phase) {
+        if (phase == "failed") { try { retryFr.requestFocus() } catch (e: Exception) { } }
+    }
+    if (phase == "ready" || skipVpn) {
         PlayerContent(queue, startIndex, onExit)
+    } else {
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (phase == "failed") {
+                    Txt("VPN couldn't connect", 28, bold = true)
+                    Txt(msg, 16, C.sub)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TvButton("Retry", { attempt++ }, primary = true, focusRequester = retryFr)
+                        TvButton("Play without VPN", { skipVpn = true })
+                        TvButton("Back", onExit)
+                    }
+                } else {
+                    Txt(if (phase == "permission") "Allow the VPN permission..." else "Connecting VPN for this channel...", 26, bold = true)
+                    Txt("It switches off automatically when you leave the player.", 15, C.sub)
+                }
+            }
+        }
     }
 }
 

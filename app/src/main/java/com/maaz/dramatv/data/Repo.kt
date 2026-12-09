@@ -51,7 +51,10 @@ object Repo {
             val a = JSONArray(file("channels.json").takeIf { it.exists() }?.readText() ?: "[]")
             channels.value = (0 until a.length()).map { i ->
                 val o = a.getJSONObject(i)
-                Channel(o.getString("id"), o.getString("title"), o.optString("thumb").ifBlank { null }, o.optBoolean("pl"))
+                Channel(
+                    o.getString("id"), o.getString("title"), o.optString("thumb").ifBlank { null }, o.optBoolean("pl"),
+                    o.optString("cat").ifBlank { "Dramas" }, o.optBoolean("vpn"),
+                )
             }
         } catch (e: Exception) { }
         try {
@@ -101,7 +104,8 @@ object Repo {
     private fun saveChannels() = synchronized(lock) {
         val a = JSONArray()
         channels.value.forEach {
-            a.put(JSONObject().put("id", it.id).put("title", it.title).put("thumb", it.thumb ?: "").put("pl", it.isPlaylist))
+            a.put(JSONObject().put("id", it.id).put("title", it.title).put("thumb", it.thumb ?: "").put("pl", it.isPlaylist)
+                .put("cat", it.category).put("vpn", it.useVpn))
         }
         file("channels.json").writeText(a.toString())
     }
@@ -132,29 +136,45 @@ object Repo {
     }
 
     // ---------- channels ----------
-    suspend fun addChannel(input: String): String = withContext(Dispatchers.IO) {
-        val ch = YouTube.resolve(input, apiKey.value)
+    suspend fun addChannel(input: String, category: String = "Dramas"): String = withContext(Dispatchers.IO) {
+        val t = YouTube.Trace()
+        val ch = YouTube.resolve(input, apiKey.value, t).copy(category = category)
         if (channels.value.any { it.id == ch.id }) return@withContext "\"${ch.title}\" is already added"
         channels.value = channels.value + ch
         saveChannels()
-        val n = refreshChannel(ch, true)
-        val w = YouTube.warning
-        "Added \"${ch.title}\" - $n videos found" + if (w.isNotBlank()) ". $w" else ""
+        try {
+            val n = refreshChannel(ch, true)
+            val w = YouTube.warning
+            "Added \"${ch.title}\" ($category) - $n videos found" + if (w.isNotBlank()) ". $w" else ""
+        } catch (e: Exception) {
+            // keep the channel; the user can press Refresh later
+            "Added \"${ch.title}\" but couldn't load its videos yet: ${e.message}. Press Refresh on the channel to retry."
+        }
     }
 
-    fun addChannelAsync(input: String) {
+    fun addChannelAsync(input: String, category: String = "Dramas") {
         if (busy.value) return
         busy.value = true
         status.value = "Adding channel..."
         scope.launch {
-            status.value = try { addChannel(input) } catch (e: Exception) { "Couldn't add: ${e.message}" }
+            status.value = try { addChannel(input, category) } catch (e: Exception) { "Couldn't add: ${e.message}" }
             busy.value = false
         }
     }
 
+    fun setCategory(id: String, category: String) {
+        channels.value = channels.value.map { if (it.id == id) it.copy(category = category) else it }
+        scope.launch { saveChannels() }
+    }
+
+    fun setChannelVpn(id: String, on: Boolean) {
+        channels.value = channels.value.map { if (it.id == id) it.copy(useVpn = on) else it }
+        scope.launch { saveChannels() }
+    }
+
     private fun refreshChannel(ch: Channel, first: Boolean): Int {
         val known = videos.value.filter { it.channelId == ch.id }.map { it.id }.toSet()
-        val fetched = YouTube.fetchVideos(ch, apiKey.value, known, first || known.isEmpty())
+        val fetched = YouTube.fetchVideos(ch, apiKey.value, known, first || known.isEmpty(), YouTube.Trace())
         val existing = videos.value.map { it.id }.toHashSet()
         val add = fetched.filter { it.id !in existing }
         if (add.isNotEmpty()) {

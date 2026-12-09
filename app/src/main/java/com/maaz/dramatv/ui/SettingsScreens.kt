@@ -169,7 +169,7 @@ fun VpnScreen(onPhone: () -> Unit) {
                 TvButton("Import config from phone", onPhone)
             }
             TvButton(
-                if (perApp) "Only route DramaTV through VPN: ON (recommended)" else "Route the whole TV through VPN",
+                if (perApp) "Only route MyTV through VPN: ON (recommended)" else "Route the whole TV through VPN",
                 { Repo.setVpnPerApp(!perApp) },
             )
             if (conf.isNotBlank()) TvButton("Delete saved config", { VpnManager.disconnect(); Repo.setVpnConfig("") })
@@ -219,7 +219,7 @@ fun PhoneScreen() {
     ) {
         Txt("Phone companion", 28, bold = true)
         Txt(
-            "Install DramaTV Remote on your phone (DramaTVRemote.apk, from the same GitHub release). " +
+            "Install MyTV Remote on your phone (MyTVRemote.apk, from the same GitHub release). " +
                 "It finds this TV on your Wi-Fi by itself; you only type this PIN once:",
             17, C.sub,
         )

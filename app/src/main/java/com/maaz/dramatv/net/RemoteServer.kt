@@ -4,7 +4,7 @@ import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import com.maaz.dramatv.data.Repo
-import com.maaz.dramatv.data.buildSeries
+import com.maaz.dramatv.data.dramaSeries
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -19,9 +19,9 @@ import kotlin.concurrent.thread
 
 /**
  * LAN HTTP server that lives as long as the app is open.
- *  - JSON API at /api/<PIN>/<action>  (used by the DramaTV Remote phone app)
+ *  - JSON API at /api/<PIN>/<action>  (used by the MyTV Remote phone app)
  *  - A simple web page at /<PIN>       (works from any phone browser)
- * The PIN is stored on the TV and can be regenerated in the app. Also announced via mDNS (_dramatv._tcp)
+ * The PIN is stored on the TV and can be regenerated in the app. Also announced via mDNS (_mytv._tcp)
  * so the phone app can find the TV automatically.
  */
 object RemoteHost {
@@ -48,8 +48,8 @@ object RemoteHost {
         try {
             val mgr = ctx.applicationContext.getSystemService(Context.NSD_SERVICE) as NsdManager
             val info = NsdServiceInfo().apply {
-                serviceName = "DramaTV"
-                serviceType = "_dramatv._tcp."
+                serviceName = "MyTV"
+                serviceType = "_mytv._tcp."
                 port = PORT
             }
             val l = object : NsdManager.RegistrationListener {
@@ -161,12 +161,12 @@ object RemoteHost {
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
     private fun page(pin: String, msg: String): String = """<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>DramaTV setup</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>MyTV setup</title>
 <style>body{font-family:system-ui,sans-serif;background:#0b0b10;color:#eee;max-width:640px;margin:auto;padding:16px}
 h1{color:#e11d48}h3{margin:0 0 6px}textarea,input{width:100%;box-sizing:border-box;background:#17171f;color:#fff;border:1px solid #333;border-radius:8px;padding:10px;margin:6px 0;font-size:16px}
 button{background:#e11d48;color:#fff;border:0;border-radius:8px;padding:12px 18px;font-size:16px}
 .card{background:#12121a;padding:14px;border-radius:12px;margin:14px 0}.msg{background:#16301f;padding:10px;border-radius:8px}small{color:#9a9ab0}</style></head><body>
-<h1>DramaTV setup</h1>
+<h1>MyTV setup</h1>
 ${if (msg.isNotBlank()) "<p class=msg>" + esc(msg) + "</p>" else ""}
 <div class=card><h3>Add a YouTube channel or playlist</h3>
 <form method=post action="/$pin/channel"><input name=v placeholder="https://www.youtube.com/@channelname"><button>Add channel</button></form></div>
@@ -176,7 +176,7 @@ ${if (msg.isNotBlank()) "<p class=msg>" + esc(msg) + "</p>" else ""}
 <form method=post action="/$pin/vpn"><textarea name=v rows=9></textarea><button>Save VPN config</button></form></div>
 <div class=card><h3>Extra domains to block</h3><small>One per line, e.g. ads.example.com</small>
 <form method=post action="/$pin/domains"><textarea name=v rows=4></textarea><button>Save list</button></form></div>
-<p><small>Tip: the DramaTV Remote phone app does all of this and also controls playback.</small></p>
+<p><small>Tip: the MyTV Remote phone app does all of this and also controls playback.</small></p>
 </body></html>"""
 }
 
@@ -198,7 +198,8 @@ object Api {
             "addChannel" -> {
                 val url = j.optString("url").trim()
                 if (url.isEmpty()) err("Enter a channel link") else {
-                    val m = try { runBlocking { Repo.addChannel(url) } } catch (e: Exception) { "Couldn't add: ${e.message}" }
+                    val cat = j.optString("category").ifBlank { "Dramas" }
+                    val m = try { runBlocking { Repo.addChannel(url, cat) } } catch (e: Exception) { "Couldn't add: ${e.message}" }
                     Remote.note(m)
                     ok(m)
                 }
@@ -210,6 +211,14 @@ object Api {
                     Remote.note("Removed ${ch.title}")
                     ok("Removed ${ch.title}")
                 }
+            }
+            "setCategory" -> {
+                Repo.setCategory(j.optString("id"), j.optString("category").ifBlank { "Dramas" })
+                ok("Category saved")
+            }
+            "channelVpn" -> {
+                Repo.setChannelVpn(j.optString("id"), j.optBoolean("on"))
+                ok("Saved")
             }
             "refresh" -> {
                 val id = j.optString("id")
@@ -250,7 +259,7 @@ object Api {
 
     private fun state(): String {
         val vids = Repo.videos.value
-        val ser = buildSeries(vids)
+        val ser = dramaSeries(Repo.channels.value, vids)
         val chs = JSONArray()
         Repo.channels.value.forEach { ch ->
             chs.put(
@@ -258,6 +267,8 @@ object Api {
                     .put("videos", vids.count { it.channelId == ch.id })
                     .put("dramas", ser.count { it.channelId == ch.id })
                     .put("playlist", ch.isPlaylist)
+                    .put("category", ch.category)
+                    .put("useVpn", ch.useVpn)
             )
         }
         val conf = Repo.vpnConfig.value
@@ -289,7 +300,7 @@ object Api {
     private fun library(): String {
         val names = Repo.channels.value.associate { it.id to it.title }
         val arr = JSONArray()
-        buildSeries(Repo.videos.value).forEach { s ->
+        dramaSeries(Repo.channels.value, Repo.videos.value).forEach { s ->
             arr.put(
                 JSONObject().put("key", s.key).put("title", s.title).put("channel", names[s.channelId] ?: "")
                     .put("count", s.episodes.size).put("newest", s.newest.episode ?: 0).put("thumb", s.thumb)
@@ -299,7 +310,7 @@ object Api {
     }
 
     private fun seriesDetail(key: String): String {
-        val s = buildSeries(Repo.videos.value).firstOrNull { it.key == key } ?: return err("Drama not found")
+        val s = dramaSeries(Repo.channels.value, Repo.videos.value).firstOrNull { it.key == key } ?: return err("Drama not found")
         val prog = Repo.progress.value
         val arr = JSONArray()
         s.episodes.forEachIndexed { i, v ->

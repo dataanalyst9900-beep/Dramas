@@ -1,6 +1,7 @@
 package com.maaz.dramatv.data
 
 import android.text.Html
+import org.json.JSONArray
 import org.json.JSONObject
 import org.w3c.dom.Element
 import org.xml.sax.InputSource
@@ -13,25 +14,45 @@ import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * Fetches channel info and video lists.
- *  - With a free YouTube Data API key: the channel's full upload history (paged, 50 per call).
- *  - Without a key: the public RSS feed (latest ~15 uploads, accumulated over time).
+ * Resolves channels and loads their videos, trying several routes so that one failing
+ * (YouTube's RSS feed returns intermittent 404s) does not stop the app:
+ *
+ *  Channel id:  UC id in the text -> Data API (if key) -> channel page (desktop UA) -> page (mobile UA) -> resolve_url
+ *  Videos:      Data API (if key) -> RSS channel feed -> RSS uploads-playlist feed -> channel /videos page
+ *
+ * Every step is recorded in a [Trace] so a failure tells you exactly what went wrong.
  */
 object YouTube {
-    private const val UA =
-        "Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+    private const val UA_DESKTOP =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    private const val UA_MOBILE =
+        "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
 
-    /** Set when the API key failed and we fell back to RSS, so the UI can tell the user. */
+    /** Set when something non-fatal went wrong (e.g. bad API key) so the UI can mention it. */
     @Volatile
     var warning: String = ""
 
-    private fun http(url: String, consentCookie: Boolean = false): String {
+    class Trace {
+        private val steps = ArrayList<String>()
+        fun add(s: String) { steps.add(s) }
+        override fun toString(): String = steps.joinToString(" | ")
+    }
+
+    // ------------------------------------------------------------------ HTTP
+
+    private fun http(url: String, ua: String = UA_DESKTOP, postJson: String? = null): String {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 15000
         c.readTimeout = 25000
-        c.setRequestProperty("User-Agent", UA)
+        c.setRequestProperty("User-Agent", ua)
         c.setRequestProperty("Accept-Language", "en-US,en;q=0.9")
-        if (consentCookie) c.setRequestProperty("Cookie", "CONSENT=YES+1; SOCS=CAI")
+        c.setRequestProperty("Cookie", "CONSENT=YES+1; SOCS=CAI")
+        if (postJson != null) {
+            c.requestMethod = "POST"
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(postJson.toByteArray(Charsets.UTF_8)) }
+        }
         val code = c.responseCode
         val stream = if (code >= 400) c.errorStream else c.inputStream
         val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
@@ -40,9 +61,19 @@ object YouTube {
     }
 
     private fun apiMessage(body: String): String = try {
-        " - " + JSONObject(body).getJSONObject("error").getString("message")
+        " (" + JSONObject(body).getJSONObject("error").getString("message") + ")"
     } catch (e: Exception) {
         ""
+    }
+
+    private fun short(url: String) = url.removePrefix("https://").removePrefix("www.").take(48)
+
+    private fun <T> retry(times: Int, block: () -> T): T {
+        var last: Exception? = null
+        repeat(times) { n ->
+            try { return block() } catch (e: Exception) { last = e; if (n < times - 1) Thread.sleep(700) }
+        }
+        throw last ?: IOException("failed")
     }
 
     private fun meta(html: String, prop: String): String {
@@ -56,12 +87,13 @@ object YouTube {
         0L
     }
 
+    // ------------------------------------------------------------------ RSS
+
     private class Feed(val title: String, val entries: List<Triple<String, String, Long>>)
 
     private fun rss(url: String): Feed {
         val xml = http(url)
-        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-            .parse(InputSource(StringReader(xml)))
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(InputSource(StringReader(xml)))
         val feedTitle = doc.documentElement.getElementsByTagName("title").item(0)?.textContent?.trim() ?: ""
         val nodes = doc.getElementsByTagName("entry")
         val list = ArrayList<Triple<String, String, Long>>()
@@ -75,74 +107,142 @@ object YouTube {
         return Feed(feedTitle, list)
     }
 
+    // ------------------------------------------------------------------ resolving channels
+
+    private class Found(val id: String, val title: String, val thumb: String?)
+
+    private val idPatterns = listOf(
+        Regex("<link rel=\"canonical\" href=\"https://www\\.youtube\\.com/channel/(UC[A-Za-z0-9_-]{22})"),
+        Regex("<link[^>]+rss\\+xml[^>]+channel_id=(UC[A-Za-z0-9_-]{22})"),
+        Regex("\"externalId\":\"(UC[A-Za-z0-9_-]{22})\""),
+        Regex("\"channelId\":\"(UC[A-Za-z0-9_-]{22})\""),
+        Regex("\"browseId\":\"(UC[A-Za-z0-9_-]{22})\""),
+        Regex("channel_id=(UC[A-Za-z0-9_-]{22})"),
+        Regex("/channel/(UC[A-Za-z0-9_-]{22})"),
+    )
+
+    private fun pageId(url: String, ua: String, t: Trace): Found? {
+        val html = try {
+            http(url, ua)
+        } catch (e: Exception) {
+            t.add("page ${short(url)}: ${e.message}")
+            return null
+        }
+        for (p in idPatterns) {
+            val m = p.find(html)
+            if (m != null) return Found(m.groupValues[1], meta(html, "og:title"), meta(html, "og:image").ifBlank { null })
+        }
+        t.add("page ${short(url)}: ${html.length} chars but no channel id" + if (html.contains("consent")) " (consent page)" else "")
+        return null
+    }
+
+    private fun idViaResolveUrl(url: String, t: Trace): String? = try {
+        val body = JSONObject().put(
+            "context",
+            JSONObject().put("client", JSONObject().put("clientName", "WEB").put("clientVersion", "2.20250101.00.00").put("hl", "en"))
+        ).put("url", url).toString()
+        val r = JSONObject(http("https://www.youtube.com/youtubei/v1/navigation/resolve_url?prettyPrint=false", postJson = body))
+        r.optJSONObject("endpoint")?.optJSONObject("browseEndpoint")?.optString("browseId")?.takeIf { it.startsWith("UC") }
+            .also { if (it == null) t.add("resolve_url: no browseId") }
+    } catch (e: Exception) {
+        t.add("resolve_url: ${e.message}")
+        null
+    }
+
+    private fun idViaApi(handle: String, apiKey: String, t: Trace): Found? = try {
+        val j = JSONObject(http("https://www.googleapis.com/youtube/v3/channels?part=snippet&forHandle=$handle&key=$apiKey"))
+        val items = j.optJSONArray("items")
+        if (items != null && items.length() > 0) {
+            val o = items.getJSONObject(0)
+            val th = o.getJSONObject("snippet").optJSONObject("thumbnails")?.optJSONObject("default")?.optString("url")
+            Found(o.getString("id"), o.getJSONObject("snippet").optString("title"), th)
+        } else {
+            t.add("API: no channel for $handle")
+            null
+        }
+    } catch (e: Exception) {
+        t.add("API: ${e.message}")
+        null
+    }
+
     /** Accepts @handle, channel/playlist URLs, a UC... channel id, or a bare name. */
-    fun resolve(input: String, apiKey: String): Channel {
+    fun resolve(input: String, apiKey: String, t: Trace): Channel {
         val s = input.trim()
         require(s.isNotEmpty()) { "Enter a channel link or @handle" }
 
         Regex("[?&]list=([A-Za-z0-9_-]{10,})").find(s)?.let { m ->
             val id = m.groupValues[1]
-            val feed = rss("https://www.youtube.com/feeds/videos.xml?playlist_id=$id")
-            return Channel(id, feed.title.ifBlank { "Playlist $id" }, null, true)
+            val title = try { rss("https://www.youtube.com/feeds/videos.xml?playlist_id=$id").title } catch (e: Exception) { "" }
+            return Channel(id, title.ifBlank { "Playlist" }, null, true)
         }
 
-        var found: String? = Regex("UC[A-Za-z0-9_-]{22}").find(s)?.value
-        var title = ""
-        var thumb: String? = null
+        var found: Found? = null
+        val direct = Regex("UC[A-Za-z0-9_-]{22}").find(s)?.value
+        if (direct != null) found = Found(direct, "", null)
 
-        if (found == null) {
-            val pageUrl = when {
-                s.startsWith("http", true) -> s.substringBefore('?')
-                s.startsWith("@") -> "https://www.youtube.com/$s"
-                s.contains("youtube.com", true) -> "https://" + s.substringBefore('?')
-                else -> "https://www.youtube.com/@" + s.replace(" ", "")
-            }
-            val html = try { http(pageUrl, true) } catch (e: Exception) { "" }
-            found = Regex("<link rel=\"canonical\" href=\"https://www\\.youtube\\.com/channel/(UC[A-Za-z0-9_-]{22})")
-                .find(html)?.groupValues?.get(1)
-                ?: Regex("\"externalId\":\"(UC[A-Za-z0-9_-]{22})\"").find(html)?.groupValues?.get(1)
-                ?: Regex("\"channelId\":\"(UC[A-Za-z0-9_-]{22})\"").find(html)?.groupValues?.get(1)
-            title = meta(html, "og:title")
-            thumb = meta(html, "og:image").ifBlank { null }
-
-            if (found == null && apiKey.isNotBlank()) {
-                val handle = Regex("@[A-Za-z0-9._-]+").find(s)?.value ?: ("@" + s)
-                val j = JSONObject(
-                    http("https://www.googleapis.com/youtube/v3/channels?part=snippet&forHandle=$handle&key=$apiKey")
-                )
-                val items = j.optJSONArray("items")
-                if (items != null && items.length() > 0) {
-                    val it0 = items.getJSONObject(0)
-                    found = it0.getString("id")
-                    title = it0.getJSONObject("snippet").optString("title")
-                }
-            }
+        val handle = Regex("@[A-Za-z0-9._-]+").find(s)?.value ?: if (!s.contains("/") && !s.contains(".")) "@" + s.replace(" ", "") else null
+        val pageUrl = when {
+            s.startsWith("http", true) -> s.substringBefore('?')
+            s.contains("youtube.com", true) -> "https://" + s.substringBefore('?')
+            handle != null -> "https://www.youtube.com/$handle"
+            else -> s
         }
 
-        val cid = found ?: throw IOException(
-            "Couldn't find that channel. Try the full link, e.g. https://www.youtube.com/@ARYDigital"
+        if (found == null && apiKey.isNotBlank() && handle != null) found = idViaApi(handle, apiKey, t)
+        if (found == null) found = pageId(pageUrl, UA_DESKTOP, t)
+        if (found == null) found = pageId(pageUrl.replace("://www.", "://m."), UA_MOBILE, t)
+        if (found == null) idViaResolveUrl(pageUrl, t)?.let { found = Found(it, "", null) }
+
+        val f = found ?: throw IOException(
+            "Couldn't find that channel. Tried: $t. Try the full link, or paste the channel's ID (starts with UC)."
         )
+        var title = f.title
         if (title.isBlank()) {
-            title = try { rss("https://www.youtube.com/feeds/videos.xml?channel_id=$cid").title } catch (e: Exception) { "" }
+            title = try { rss("https://www.youtube.com/feeds/videos.xml?channel_id=${f.id}").title } catch (e: Exception) { "" }
         }
-        return Channel(cid, title.ifBlank { cid }, thumb, false)
+        return Channel(f.id, title.ifBlank { handle?.removePrefix("@") ?: f.id }, f.thumb)
     }
 
-    fun fetchVideos(ch: Channel, apiKey: String, known: Set<String>, full: Boolean): List<Video> {
+    // ------------------------------------------------------------------ loading videos
+
+    fun fetchVideos(ch: Channel, apiKey: String, known: Set<String>, full: Boolean, t: Trace): List<Video> {
         warning = ""
         if (apiKey.isNotBlank()) {
             try {
                 return viaApi(ch, apiKey, known, full)
             } catch (e: Exception) {
-                warning = "API key problem (${e.message}); used RSS instead (latest 15 videos only)."
+                warning = "API key problem (${e.message}); used other routes (latest ~15 videos only)."
+                t.add("API: ${e.message}")
             }
         }
-        val url = if (ch.isPlaylist) {
-            "https://www.youtube.com/feeds/videos.xml?playlist_id=${ch.id}"
+        val feeds = if (ch.isPlaylist) {
+            listOf("playlist feed" to "https://www.youtube.com/feeds/videos.xml?playlist_id=${ch.id}")
         } else {
-            "https://www.youtube.com/feeds/videos.xml?channel_id=${ch.id}"
+            listOf(
+                "channel feed" to "https://www.youtube.com/feeds/videos.xml?channel_id=${ch.id}",
+                "uploads feed" to "https://www.youtube.com/feeds/videos.xml?playlist_id=UU${ch.id.substring(2)}",
+            )
         }
-        return rss(url).entries.map { (id, title, pub) -> Video.create(id, ch.id, title, pub) }
+        for ((label, url) in feeds) {
+            try {
+                val list = retry(2) { rss(url).entries }
+                if (list.isNotEmpty()) return list.map { (id, title, pub) -> Video.create(id, ch.id, title, pub) }
+                t.add("$label: empty")
+            } catch (e: Exception) {
+                t.add("$label: ${e.message}")
+            }
+        }
+        try {
+            val list = pageVideos(ch)
+            if (list.isNotEmpty()) {
+                if (warning.isBlank()) warning = "Loaded from the channel page (YouTube's feed is failing)."
+                return list
+            }
+            t.add("channel page: no videos found")
+        } catch (e: Exception) {
+            t.add("channel page: ${e.message}")
+        }
+        throw IOException("Couldn't load videos. Tried: $t")
     }
 
     private fun viaApi(ch: Channel, apiKey: String, known: Set<String>, full: Boolean): List<Video> {
@@ -169,5 +269,72 @@ object YouTube {
             if (!full && newOnPage == 0) break
         } while (token != null && pages < 60)
         return out
+    }
+
+    // ---- last resort: read the video list from the channel's own web page
+
+    private fun extractJson(html: String, marker: String): String? {
+        var i = html.indexOf(marker)
+        if (i < 0) return null
+        i = html.indexOf('{', i)
+        if (i < 0) return null
+        var depth = 0
+        var inStr = false
+        var esc = false
+        for (j in i until html.length) {
+            val ch = html[j]
+            if (inStr) {
+                if (esc) { esc = false } else if (ch == '\\') { esc = true } else if (ch == '"') { inStr = false }
+            } else {
+                if (ch == '"') { inStr = true }
+                else if (ch == '{') { depth++ }
+                else if (ch == '}') { depth--; if (depth == 0) return html.substring(i, j + 1) }
+            }
+        }
+        return null
+    }
+
+    private fun text(o: JSONObject?): String {
+        if (o == null) return ""
+        val simple = o.optString("simpleText")
+        if (simple.isNotBlank()) return simple
+        val runs = o.optJSONArray("runs")
+        if (runs != null && runs.length() > 0) return runs.optJSONObject(0)?.optString("text") ?: ""
+        return o.optString("content")
+    }
+
+    private fun walk(n: Any?, out: LinkedHashMap<String, String>) {
+        when (n) {
+            is JSONObject -> {
+                for (key in listOf("videoRenderer", "playlistVideoRenderer")) {
+                    val v = n.optJSONObject(key)
+                    if (v != null) {
+                        val id = v.optString("videoId")
+                        val title = text(v.optJSONObject("title"))
+                        if (id.length == 11 && title.isNotBlank()) out.putIfAbsent(id, title)
+                    }
+                }
+                val l = n.optJSONObject("lockupViewModel")
+                if (l != null && l.optString("contentType").contains("VIDEO")) {
+                    val id = l.optString("contentId")
+                    val title = text(l.optJSONObject("metadata")?.optJSONObject("lockupMetadataViewModel")?.optJSONObject("title"))
+                    if (id.length == 11 && title.isNotBlank()) out.putIfAbsent(id, title)
+                }
+                val keys = n.keys()
+                while (keys.hasNext()) walk(n.opt(keys.next()), out)
+            }
+            is JSONArray -> for (i in 0 until n.length()) walk(n.opt(i), out)
+        }
+    }
+
+    private fun pageVideos(ch: Channel): List<Video> {
+        val url = if (ch.isPlaylist) "https://www.youtube.com/playlist?list=${ch.id}" else "https://www.youtube.com/channel/${ch.id}/videos"
+        val html = http(url)
+        val json = extractJson(html, "ytInitialData") ?: return emptyList()
+        val found = LinkedHashMap<String, String>()
+        walk(JSONObject(json), found)
+        val now = System.currentTimeMillis()
+        // the page lists newest first and gives no exact dates: keep that order with synthetic timestamps
+        return found.entries.mapIndexed { i, (id, title) -> Video.create(id, ch.id, title, now - i * 3_600_000L) }
     }
 }

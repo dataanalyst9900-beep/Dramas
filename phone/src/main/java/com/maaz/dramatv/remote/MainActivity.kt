@@ -123,8 +123,8 @@ fun ConnectScreen(onConnected: (Conn) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Spacer(Modifier.height(24.dp))
-        Text("DramaTV Remote", style = MaterialTheme.typography.headlineMedium)
-        Text("On the TV open DramaTV > Channels > Add from phone. It shows the TV address and a PIN. Your phone must be on the same Wi-Fi.")
+        Text("MyTV Remote", style = MaterialTheme.typography.headlineMedium)
+        Text("On the TV open MyTV > Channels > Add from phone. It shows the TV address and a PIN. Your phone must be on the same Wi-Fi.")
         if (found.isEmpty()) {
             Text("Searching for your TV on Wi-Fi...", color = Color.Gray)
         } else {
@@ -376,6 +376,8 @@ fun ManageTab(conn: Conn, toast: (String) -> Unit, onForget: () -> Unit) {
     val scope = rememberCoroutineScope()
     var st by remember { mutableStateOf<JSONObject?>(null) }
     var newUrl by remember { mutableStateOf("") }
+    var newCat by remember { mutableStateOf("Dramas") }
+    val cats = remember { listOf("Dramas", "News", "Shows", "Music", "Other") }
     var keyText by remember { mutableStateOf("") }
     var domText by remember { mutableStateOf("") }
     var vpnText by remember { mutableStateOf("") }
@@ -434,20 +436,34 @@ fun ManageTab(conn: Conn, toast: (String) -> Unit, onForget: () -> Unit) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(ch.optString("title"), maxLines = 1)
-                                    Text("${ch.optInt("videos")} videos - ${ch.optInt("dramas")} dramas", color = Color.Gray)
+                                    Text("${ch.optString("category")} - ${ch.optInt("videos")} videos", color = Color.Gray)
                                 }
                                 OutlinedButton(onClick = { act("refresh", JSONObject().put("id", ch.optString("id"))) }) { Text("Refresh") }
                                 Spacer(Modifier.width(6.dp))
                                 OutlinedButton(onClick = { act("removeChannel", JSONObject().put("id", ch.optString("id"))) }) { Text("Remove") }
                             }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedButton(onClick = {
+                                    val cur = cats.indexOf(ch.optString("category"))
+                                    act("setCategory", JSONObject().put("id", ch.optString("id")).put("category", cats[(cur + 1) % cats.size]))
+                                }) { Text("Category: " + ch.optString("category")) }
+                                Spacer(Modifier.width(10.dp))
+                                Text("Use VPN", modifier = Modifier.weight(1f))
+                                Switch(
+                                    checked = ch.optBoolean("useVpn"),
+                                    onCheckedChange = { act("channelVpn", JSONObject().put("id", ch.optString("id")).put("on", it)) },
+                                )
+                            }
+                            HorizontalDivider()
                         }
                     }
                     OutlinedTextField(
                         value = newUrl, onValueChange = { newUrl = it }, singleLine = true,
                         label = { Text("Channel link or @handle") }, modifier = Modifier.fillMaxWidth(),
                     )
+                    OutlinedButton(onClick = { newCat = cats[(cats.indexOf(newCat) + 1) % cats.size] }) { Text("Add as: $newCat  (tap to change)") }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { if (newUrl.isNotBlank()) act("addChannel", JSONObject().put("url", newUrl.trim())) { newUrl = "" } }) { Text("Add channel") }
+                        Button(onClick = { if (newUrl.isNotBlank()) act("addChannel", JSONObject().put("url", newUrl.trim()).put("category", newCat)) { newUrl = "" } }) { Text("Add channel") }
                         OutlinedButton(onClick = { act("refresh") }) { Text("Refresh all") }
                     }
                 }
@@ -492,7 +508,7 @@ fun ManageTab(conn: Conn, toast: (String) -> Unit, onForget: () -> Unit) {
                         OutlinedButton(onClick = { act("vpnDisconnect") }) { Text("Disconnect") }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Only route DramaTV through VPN", modifier = Modifier.weight(1f))
+                        Text("Only route MyTV through VPN", modifier = Modifier.weight(1f))
                         Switch(checked = vpn?.optBoolean("perApp") ?: true, onCheckedChange = { act("vpnPerApp", JSONObject().put("on", it)) })
                     }
                     OutlinedButton(onClick = { picker.launch("*/*") }) { Text("Import .conf file from this phone") }

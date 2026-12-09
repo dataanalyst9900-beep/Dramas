@@ -35,7 +35,7 @@ suspend fun api(conn: Conn, action: String, body: JSONObject? = null, query: Str
         JSONObject(text)
     }
 
-/** Finds TVs running DramaTV on the same Wi-Fi (mDNS / NSD). */
+/** Finds TVs running MyTV on the same Wi-Fi (mDNS / NSD). */
 class TvFinder(ctx: Context, private val onFound: (String, String) -> Unit) {
     private val nsd = ctx.applicationContext.getSystemService(Context.NSD_SERVICE) as NsdManager
 
@@ -59,7 +59,7 @@ class TvFinder(ctx: Context, private val onFound: (String, String) -> Unit) {
     }
 
     fun start() {
-        try { nsd.discoverServices("_dramatv._tcp.", NsdManager.PROTOCOL_DNS_SD, listener) } catch (e: Exception) { }
+        try { nsd.discoverServices("_mytv._tcp.", NsdManager.PROTOCOL_DNS_SD, listener) } catch (e: Exception) { }
     }
 
     fun stop() {

@@ -28,10 +28,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.maaz.dramatv.data.CATEGORIES
 import com.maaz.dramatv.data.Repo
 import com.maaz.dramatv.data.Series
 import com.maaz.dramatv.data.Video
-import com.maaz.dramatv.data.buildSeries
+import com.maaz.dramatv.data.dramaSeries
 import com.maaz.dramatv.data.teaserAfter
 
 sealed interface Screen {
@@ -42,6 +43,7 @@ sealed interface Screen {
     data object Settings : Screen
     data object Vpn : Screen
     data object Phone : Screen
+    data class Category(val name: String) : Screen
     data class Detail(val key: String) : Screen
     data class Player(val queue: List<String>, val index: Int) : Screen
 }
@@ -52,7 +54,11 @@ fun App() {
     val current = stack.last()
     val videos by Repo.videos.collectAsState()
     val channels by Repo.channels.collectAsState()
-    val series = remember(videos) { buildSeries(videos) }
+    // only "Dramas" channels are grouped into series by episode number; other categories are plain video lists
+    val series = remember(videos, channels) {
+        dramaSeries(channels, videos)
+    }
+    val otherCats = remember(channels) { channels.map { it.category }.filter { it != "Dramas" }.distinct().sortedBy { CATEGORIES.indexOf(it) } }
     val chName = remember(channels) { channels.associate { it.id to it.title } }
 
     val ctx = LocalContext.current
@@ -101,6 +107,8 @@ fun App() {
         }
     }
 
+    fun playQueue(list: List<Video>, i: Int) { push(Screen.Player(list.map { it.id }, i)) }
+
     BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }
 
     if (current is Screen.Player) {
@@ -115,7 +123,7 @@ fun App() {
     }
 
     Column(Modifier.fillMaxSize()) {
-        TopNav(navSelected) { tab(it) }
+        TopNav(navSelected, otherCats) { tab(it) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (current) {
                 is Screen.Home -> HomeScreen(
@@ -124,7 +132,9 @@ fun App() {
                     onVideo = { playVideo(it) },
                     onPlaySeries = { s, i -> playSeries(s, i) },
                     onChannels = { tab(Screen.Channels) },
+                    onPlayQueue = { l, i -> playQueue(l, i) },
                 )
+                is Screen.Category -> CategoryScreen(current.name) { l, i -> playQueue(l, i) }
                 is Screen.Dramas -> DramasScreen(series) { push(Screen.Detail(it.key)) }
                 is Screen.Channels -> ChannelsScreen(series, videos) { push(Screen.Phone) }
                 is Screen.Search -> SearchScreen(series, videos, { push(Screen.Detail(it.key)) }, { playVideo(it) })
@@ -143,21 +153,22 @@ fun App() {
 }
 
 @Composable
-private fun TopNav(selected: Screen, onSelect: (Screen) -> Unit) {
+private fun TopNav(selected: Screen, cats: List<String>, onSelect: (Screen) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 48.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Txt("DRAMA", 26, C.accent, true)
+        Txt("My", 26, C.accent, true)
         Txt("TV", 26, C.text, true)
         Spacer(Modifier.width(36.dp))
-        listOf(
+        listOf<Pair<String, Screen>>(
             "Home" to Screen.Home,
             "Dramas" to Screen.Dramas,
+        ).plus(cats.map { it to Screen.Category(it) }).plus(listOf(
             "Channels" to Screen.Channels,
             "Search" to Screen.Search,
             "Settings" to Screen.Settings,
-        ).forEach { (label, scr) ->
+        )).forEach { (label, scr) ->
             Chip(label, selected == scr) { onSelect(scr) }
             Spacer(Modifier.width(8.dp))
         }

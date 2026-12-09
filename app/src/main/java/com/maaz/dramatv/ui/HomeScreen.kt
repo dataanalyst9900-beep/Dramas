@@ -37,6 +37,7 @@ fun HomeScreen(
     onVideo: (Video) -> Unit,
     onPlaySeries: (Series, Int) -> Unit,
     onChannels: () -> Unit,
+    onPlayQueue: (List<Video>, Int) -> Unit,
 ) {
     val channels by Repo.channels.collectAsState()
     val progress by Repo.progress.collectAsState()
@@ -45,12 +46,20 @@ fun HomeScreen(
     val busy by Repo.busy.collectAsState()
     val chName = remember(channels) { channels.associate { it.id to it.title } }
 
-    if (series.isEmpty()) {
+    val dramaIds = remember(channels) { channels.filter { it.category == "Dramas" }.map { it.id }.toSet() }
+    val others = remember(channels, videos) {
+        channels.filter { it.category != "Dramas" }.mapNotNull { ch ->
+            val l = videos.filter { it.channelId == ch.id }.sortedByDescending { it.published }.take(24)
+            if (l.isEmpty()) null else ch to l
+        }
+    }
+
+    if (series.isEmpty() && others.isEmpty()) {
         Centered {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Txt("Welcome to DramaTV", 34, bold = true)
+                Txt("Welcome to MyTV", 34, bold = true)
                 Txt(
-                    if (channels.isEmpty()) "Add a YouTube channel and its dramas will be organised here automatically."
+                    if (channels.isEmpty()) "Add a YouTube channel (dramas, news, shows...) and it will be organised here automatically."
                     else if (busy) status else "No episodes detected yet. $status",
                     18, C.sub,
                 )
@@ -60,7 +69,7 @@ fun HomeScreen(
         return
     }
 
-    val featured = series.first()
+    val featured = series.firstOrNull()
     val cont = remember(progress, videos) {
         val map = videos.associateBy { it.id }
         progress.entries
@@ -69,14 +78,14 @@ fun HomeScreen(
             .mapNotNull { map[it.key] }
             .take(15)
     }
-    val latest = remember(videos) { videos.filter { it.isEpisode }.sortedByDescending { it.published }.take(20) }
+    val latest = remember(videos) { videos.filter { it.isEpisode && it.channelId in dramaIds }.sortedByDescending { it.published }.take(20) }
     val myList = remember(series, favs) { series.filter { it.key in favs } }
-    val extras = remember(videos) { videos.filter { !it.isEpisode }.sortedByDescending { it.published }.take(20) }
+    val extras = remember(videos) { videos.filter { !it.isEpisode && it.channelId in dramaIds }.sortedByDescending { it.published }.take(20) }
     val heroFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { try { heroFocus.requestFocus() } catch (e: Exception) { } }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 48.dp)) {
-        item {
+        if (featured != null) item {
             Hero(
                 s = featured,
                 channelName = chName[featured.channelId] ?: "",
@@ -92,7 +101,7 @@ fun HomeScreen(
                 }
             }
         }
-        item {
+        if (latest.isNotEmpty()) item {
             Rail("Latest Episodes") {
                 items(latest, key = { it.id }) { v ->
                     VideoCard(v, chName[v.channelId] ?: "", 0f, { onVideo(v) })
@@ -109,6 +118,15 @@ fun HomeScreen(
             if (list.isNotEmpty()) item(key = "ch-" + ch.id) {
                 Rail(ch.title) {
                     items(list, key = { it.key }) { s -> SeriesCard(s, "Latest: Ep ${s.newest.episode}", { onSeries(s) }) }
+                }
+            }
+        }
+        others.forEach { (ch, list) ->
+            item(key = "oc-" + ch.id) {
+                Rail("${ch.title}  -  ${ch.category}") {
+                    items(list, key = { it.id }) { v ->
+                        VideoCard(v, "", progress[v.id]?.fraction ?: 0f, { onPlayQueue(list, list.indexOf(v)) })
+                    }
                 }
             }
         }

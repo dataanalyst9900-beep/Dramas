@@ -9,7 +9,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.maaz.dramatv.remote"
+        applicationId = "com.maaz.mytv.remote"
         minSdk = 24
         targetSdk = 34
         versionCode = 1

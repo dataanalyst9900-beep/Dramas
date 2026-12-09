@@ -5,7 +5,11 @@ data class Channel(
     val title: String,
     val thumb: String?,
     val isPlaylist: Boolean = false,
+    val category: String = "Dramas",
+    val useVpn: Boolean = false,
 )
+
+val CATEGORIES = listOf("Dramas", "News", "Shows", "Music", "Other")
 
 data class Video(
     val id: String,
@@ -91,4 +95,10 @@ fun Series.resumeTarget(progress: Map<String, Progress>): Pair<Video, Boolean> {
         return if (idx + 1 < episodes.size) episodes[idx + 1] to true else last to true
     }
     return last to true
+}
+
+/** Only channels filed under "Dramas" are grouped into series by episode number. */
+fun dramaSeries(channels: List<Channel>, videos: List<Video>): List<Series> {
+    val ids = channels.filter { it.category == "Dramas" }.map { it.id }.toSet()
+    return buildSeries(videos.filter { it.channelId in ids })
 }

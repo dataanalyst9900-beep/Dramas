@@ -12,14 +12,30 @@ import java.io.ByteArrayInputStream
 /**
  * Built-in WireGuard VPN. You import a WireGuard .conf from any provider that gives free
  * configs (Proton VPN free servers, for example) and this app connects through it.
- * In "only this app" mode just DramaTV's traffic uses the tunnel; the rest of the TV is untouched.
+ * In "only this app" mode just MyTV's traffic uses the tunnel; the rest of the TV is untouched.
  */
 object VpnManager {
     val state = MutableStateFlow("Disconnected")
     private var backend: GoBackend? = null
 
+    /** True when the app itself switched the VPN on for a channel (so it also switches it off afterwards). */
+    @Volatile var autoConnected = false
+
+    /** Waits until connected (true) or failed / timed out (false). */
+    suspend fun awaitConnected(timeoutMs: Long): Boolean {
+        var waited = 0L
+        while (waited < timeoutMs) {
+            val s = state.value
+            if (s == "Connected") return true
+            if (s.startsWith("Failed")) return false
+            kotlinx.coroutines.delay(300)
+            waited += 300
+        }
+        return state.value == "Connected"
+    }
+
     private val tunnel = object : Tunnel {
-        override fun getName(): String = "dramatv"
+        override fun getName(): String = "mytv"
         override fun onStateChange(newState: Tunnel.State) {
             state.value = if (newState == Tunnel.State.UP) "Connected" else "Disconnected"
         }
@@ -43,9 +59,9 @@ object VpnManager {
 
     fun connect(ctx: Context, conf: String, perApp: Boolean) {
         val appCtx = ctx.applicationContext
+        state.value = "Connecting..."
         Repo.scope.launch {
             try {
-                state.value = "Connecting..."
                 val text = if (perApp) withPerApp(conf, appCtx.packageName) else conf
                 val cfg = Config.parse(ByteArrayInputStream(text.toByteArray()))
                 val b = backend ?: GoBackend(appCtx).also { backend = it }

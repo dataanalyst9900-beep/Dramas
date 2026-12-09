@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.maaz.dramatv.data.CATEGORIES
 import com.maaz.dramatv.data.Repo
 import com.maaz.dramatv.data.Series
 import com.maaz.dramatv.data.Video
@@ -146,6 +147,7 @@ fun ChannelsScreen(series: List<Series>, videos: List<Video>, onPhone: () -> Uni
     val status by Repo.status.collectAsState()
     val busy by Repo.busy.collectAsState()
     var input by remember { mutableStateOf("") }
+    var addCat by remember { mutableStateOf("Dramas") }
     var confirmId by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 48.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -158,9 +160,13 @@ fun ChannelsScreen(series: List<Series>, videos: List<Video>, onPhone: () -> Uni
                 placeholder = { Txt("Paste a channel link or @handle, e.g. @ARYDigital", 16, C.sub) },
                 modifier = Modifier.weight(1f),
             )
-            TvButton("Add", { if (input.isNotBlank()) { Repo.addChannelAsync(input); input = "" } }, primary = true)
+            TvButton("Add", { if (input.isNotBlank()) { Repo.addChannelAsync(input, addCat); input = "" } }, primary = true)
             TvButton("Add from phone", onPhone)
             TvButton("Refresh all", { Repo.refreshAll() })
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Txt("Add as:", 15, C.sub)
+            CATEGORIES.forEach { c -> Chip(c, addCat == c) { addCat = c } }
         }
         if (status.isNotBlank()) Txt(if (busy) "$status ..." else status, 15, C.sub)
         if (channels.isEmpty()) {
@@ -179,13 +185,55 @@ fun ChannelsScreen(series: List<Series>, videos: List<Video>, onPhone: () -> Uni
                     Img(pic, Modifier.size(64.dp).clip(CircleShape))
                     Column(Modifier.weight(1f)) {
                         Txt(ch.title, 20, bold = true, maxLines = 1)
-                        Txt("$count videos  -  $dramas dramas detected" + if (ch.isPlaylist) "  -  playlist" else "", 14, C.sub)
+                        Txt("${ch.category}  -  $count videos" + (if (ch.category == "Dramas") "  -  $dramas dramas" else "") +
+                            (if (ch.isPlaylist) "  -  playlist" else "") + (if (ch.useVpn) "  -  VPN on" else ""), 14, C.sub)
                     }
+                    TvButton(ch.category, {
+                        Repo.setCategory(ch.id, CATEGORIES[(CATEGORIES.indexOf(ch.category) + 1) % CATEGORIES.size])
+                    })
+                    TvButton(if (ch.useVpn) "VPN: ON" else "VPN: OFF", { Repo.setChannelVpn(ch.id, !ch.useVpn) })
                     TvButton("Refresh", { Repo.refreshOne(ch) })
                     TvButton(if (confirmId == ch.id) "Sure? Press again" else "Remove", {
                         if (confirmId == ch.id) { Repo.removeChannel(ch); confirmId = null } else confirmId = ch.id
                     })
                 }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Other categories (news, shows...)
+
+@Composable
+fun CategoryScreen(name: String, onPlay: (List<Video>, Int) -> Unit) {
+    val channels by Repo.channels.collectAsState()
+    val videos by Repo.videos.collectAsState()
+    val progress by Repo.progress.collectAsState()
+    val mine = remember(channels, name) { channels.filter { it.category == name } }
+    var filter by remember { mutableStateOf<String?>(null) }
+    val list = remember(videos, mine, filter) {
+        val ids = mine.map { it.id }.toSet()
+        videos.filter { it.channelId in ids && (filter == null || it.channelId == filter) }.sortedByDescending { it.published }
+    }
+    val chName = remember(mine) { mine.associate { it.id to it.title } }
+    Column(Modifier.fillMaxSize().padding(horizontal = 48.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Txt(name, 28, bold = true)
+            Spacer(Modifier.width(16.dp))
+            if (mine.size > 1) {
+                Chip("All", filter == null) { filter = null }
+                mine.forEach { ch -> Chip(ch.title, filter == ch.id) { filter = ch.id } }
+            }
+        }
+        if (list.isEmpty()) Txt("No videos yet. Press Refresh on the channel (Channels tab).", 18, C.sub)
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(250.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(bottom = 40.dp),
+        ) {
+            items(list, key = { it.id }) { v ->
+                VideoCard(v, chName[v.channelId] ?: "", progress[v.id]?.fraction ?: 0f, { onPlay(list, list.indexOf(v)) }, Modifier.fillMaxWidth())
             }
         }
     }
