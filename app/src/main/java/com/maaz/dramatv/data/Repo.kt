@@ -56,15 +56,7 @@ object Repo {
             seen.value = o.keys().asSequence().associateWith { o.getInt(it) }
         } catch (e: Exception) { }
 
-        // After an app update: drop the cached video list (it is rebuilt from the channels) so old-format data can never
-        // cause odd behaviour. Channels, favourites and watch progress are kept.
-        val build = try {
-            @Suppress("DEPRECATION") app.packageManager.getPackageInfo(app.packageName, 0).versionCode
-        } catch (e: Exception) { 0 }
-        if (prefs.getInt("lastBuild", 0) != build) {
-            file("videos.json").delete()
-            prefs.edit().putInt("lastBuild", build).putLong("lastRefresh", 0L).apply()
-        }
+        // everything (channels, indexed videos, favourites, progress) is kept across updates; only the downloaded APK is cleaned up
         try { File(app.cacheDir, "updates").deleteRecursively() } catch (e: Exception) { }
 
         try {
