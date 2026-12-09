@@ -236,18 +236,36 @@ private fun TopNav(selected: Screen, cats: List<String>, onSelect: (Screen) -> U
     ) {
         Txt("My", 26, C.green, true)
         Txt("TV", 26, C.text, true)
-        Spacer(Modifier.width(36.dp))
+        Spacer(Modifier.width(28.dp))
+        SearchIcon(selected == Screen.Search) { onSelect(Screen.Search) }
+        Spacer(Modifier.width(12.dp))
         listOf<Pair<String, Screen>>(
             "Home" to Screen.Home,
             "Dramas" to Screen.Dramas,
         ).plus(cats.map { it to Screen.Category(it) }).plus(listOf(
             "Discover" to Screen.Discover,
             "Channels" to Screen.Channels,
-            "Search" to Screen.Search,
             "Settings" to Screen.Settings,
         )).forEach { (label, scr) ->
             Chip(label, selected == scr) { onSelect(scr) }
             Spacer(Modifier.width(8.dp))
+        }
+    }
+}
+
+/** Magnifying-glass button next to the logo (drawn, so it doesn't depend on any icon font). */
+@Composable
+private fun SearchIcon(selected: Boolean, onClick: () -> Unit) {
+    Focusable(onClick, Modifier.width(44.dp).height(36.dp), androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) { f ->
+        val tint = if (selected || f) androidx.compose.ui.graphics.Color.White else C.sub
+        Box(Modifier.fillMaxSize().background(if (selected) C.surface2 else C.surface)) {
+            androidx.compose.foundation.Canvas(Modifier.align(Alignment.Center).width(20.dp).height(20.dp)) {
+                val w = size.width
+                drawCircle(tint, radius = w * 0.34f, center = androidx.compose.ui.geometry.Offset(w * 0.4f, w * 0.4f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.1f))
+                drawLine(tint, androidx.compose.ui.geometry.Offset(w * 0.66f, w * 0.66f), androidx.compose.ui.geometry.Offset(w * 0.95f, w * 0.95f),
+                    strokeWidth = w * 0.12f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            }
         }
     }
 }

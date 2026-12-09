@@ -28,6 +28,11 @@ data class Video(
     val groupKey: String get() = "$channelId|$seriesKey"
 
     companion object {
+        /** Rebuilds a saved video without re-running the title parser (that was the slow part of startup). */
+        fun restore(id: String, channelId: String, title: String, published: Long, durationSec: Long,
+                    series: String, seriesKey: String, episode: Int?, isEpisode: Boolean, isTeaser: Boolean) =
+            Video(id, channelId, title, published, series, seriesKey, episode, isEpisode, isTeaser, durationSec)
+
         fun create(id: String, channelId: String, title: String, published: Long, durationSec: Long = 0): Video {
             val p = EpisodeParser.parse(title)
             // a real episode runs 30+ minutes; anything shorter is a teaser / promo clip

@@ -137,6 +137,28 @@ object VpnManager {
         }
     }
 
+    /**
+     * Some providers' servers answer only on certain UDP ports, and some internet providers block 51820 (WireGuard's default).
+     * Tries the common ports one by one with the saved server; returns the config of the first port that really carries
+     * data, or null when none does (then the provider blocks WireGuard or the server is dead).
+     */
+    suspend fun findWorkingPort(ctx: Context, conf: String, perApp: Boolean, progress: (String) -> Unit): String? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val re = Regex("(?im)^(\\s*Endpoint\\s*=\\s*)(.+):(\\d+)\\s*$")
+            val m = re.find(conf) ?: return@withContext null
+            val ports = (listOf(m.groupValues[3]) + listOf("51820", "443", "4500", "500", "1224", "88")).distinct()
+            for ((n, p) in ports.withIndex()) {
+                progress("Trying UDP port $p  (${n + 1}/${ports.size})...")
+                val c = conf.replaceFirst(re) { "${it.groupValues[1]}${it.groupValues[2]}:$p" }
+                try { backend?.setState(tunnel, Tunnel.State.DOWN, null) } catch (e: Throwable) { }
+                connect(ctx, c, perApp)
+                if (!awaitConnected(8000)) continue
+                if (waitForTraffic(9000) != null) return@withContext c
+            }
+            try { backend?.setState(tunnel, Tunnel.State.DOWN, null); state.value = "Disconnected" } catch (e: Throwable) { }
+            null
+        }
+
     fun disconnect() {
         Repo.scope.launch {
             try {

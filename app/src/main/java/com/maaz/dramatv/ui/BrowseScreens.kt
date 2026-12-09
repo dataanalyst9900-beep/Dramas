@@ -257,11 +257,13 @@ fun ChannelsScreen(series: List<Series>, videos: List<Video>, onPhone: () -> Uni
         if (channels.isEmpty()) {
             Txt("No channels yet. Add one above, pick from Discover, or use \"Add from phone\" to type on your phone.", 18, C.sub)
         }
+        val videoCounts = remember(videos) { videos.groupingBy { it.channelId }.eachCount() }
+        val seriesCounts = remember(series) { series.groupingBy { it.channelId }.eachCount() }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
             items(shown, key = { it.id }) { ch ->
-                val count = videos.count { it.channelId == ch.id }
-                val dramas = series.count { it.channelId == ch.id }
-                val pic = ch.thumb ?: videos.firstOrNull { it.channelId == ch.id }?.thumb
+                val count = videoCounts[ch.id] ?: 0
+                val dramas = seriesCounts[ch.id] ?: 0
+                val pic = ch.thumb
                 val ri = info[ch.id]
                 val working = ri != null && (ri.state == "running" || ri.state == "queued")
                 val pos = shown.indexOfFirst { it.id == ch.id }
@@ -350,19 +352,43 @@ fun SearchScreen(series: List<Series>, videos: List<Video>, onSeries: (Series) -
     var q by remember { mutableStateOf("") }
     val query = q.trim()
     val hitSeries = remember(query, series) {
-        if (query.length < 2) emptyList() else series.filter { it.title.contains(query, true) }
+        if (query.length < 2) emptyList() else series.filter { it.title.contains(query, true) }.take(40)
     }
     val hitVideos = remember(query, videos) {
-        if (query.length < 2) emptyList() else videos.filter { it.title.contains(query, true) }.take(60)
+        if (query.length < 2) emptyList() else {
+            val inSeries = HashSet<String>()
+            videos.asSequence().filter { it.title.contains(query, true) }.take(40).toList().also { l -> l.forEach { inSeries.add(it.id) } }
+        }
+    }
+    // anything not in the library comes straight from YouTube after a short pause in typing
+    var web by remember { mutableStateOf<List<Video>>(emptyList()) }
+    var webBusy by remember { mutableStateOf(false) }
+    var webErr by remember { mutableStateOf("") }
+    androidx.compose.runtime.LaunchedEffect(query) {
+        web = emptyList(); webErr = ""
+        if (query.length < 3) { webBusy = false; return@LaunchedEffect }
+        webBusy = true
+        kotlinx.coroutines.delay(550)
+        try {
+            val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.maaz.dramatv.data.YouTube.searchVideos(query) }
+            val have = videos.asSequence().map { it.id }.toHashSet()
+            web = r.filter { it.id !in have }
+            web.forEach { Repo.adhoc[it.id] = it }
+            if (r.isEmpty()) webErr = "Nothing found on YouTube for \"$query\"."
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            webErr = "YouTube search failed: ${e.message ?: "no connection"}"
+        } finally { webBusy = false }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 48.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Txt("Search", 28, bold = true)
         TvField(
             value = q,
             onValueChange = { q = it },
-            placeholder = "Drama name, actor or episode...",
+            placeholder = "Search a drama, show, news or any video...",
             modifier = Modifier.fillMaxWidth(),
-            )
+            autoEdit = true,
+        )
         LazyVerticalGrid(
             columns = GridCells.Adaptive(180.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -370,15 +396,29 @@ fun SearchScreen(series: List<Series>, videos: List<Video>, onSeries: (Series) -
             contentPadding = PaddingValues(bottom = 40.dp),
         ) {
             if (hitSeries.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) { Txt("Dramas", 20, bold = true) }
+                item(span = { GridItemSpan(maxLineSpan) }) { Txt("In your library - dramas", 18, bold = true) }
                 items(hitSeries, key = { "s" + it.key }) { s ->
                     SeriesCard(s, "${s.episodes.size} episodes", { onSeries(s) }, Modifier.fillMaxWidth())
                 }
             }
             if (hitVideos.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) { Txt("Videos", 20, bold = true) }
+                item(span = { GridItemSpan(maxLineSpan) }) { Txt("In your library - videos", 18, bold = true) }
                 items(hitVideos, key = { "v" + it.id }) { v ->
                     VideoCard(v, v.title, 0f, { onVideo(v) }, Modifier.fillMaxWidth())
+                }
+            }
+            if (query.length >= 3) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Txt("From YouTube", 18, bold = true)
+                        if (webBusy) androidx.compose.material3.CircularProgressIndicator(
+                            color = C.green, trackColor = Color(0x33FFFFFF), strokeWidth = 2.5.dp, modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+                if (webErr.isNotBlank()) item(span = { GridItemSpan(maxLineSpan) }) { Txt(webErr, 15, C.sub) }
+                items(web, key = { "w" + it.id }) { v ->
+                    VideoCard(v, v.series, 0f, { onVideo(v) }, Modifier.fillMaxWidth())
                 }
             }
         }

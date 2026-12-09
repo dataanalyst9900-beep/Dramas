@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""
+Builds catalog.json: the pre-filtered video list for the top channels, so every MyTV app downloads one small file
+instead of crawling YouTube and sorting episodes from teasers on its own.
+
+Needs the environment variable YT_API_KEY (a YouTube Data API v3 key that is NOT restricted to Android apps).
+Output format per video is the same as the app's videos.json:
+  i=id c=channel t=title p=published(ms) d=duration(s) s=series k=series-key e=episode f=flags(1 episode, 2 teaser)
+"""
+import json, os, re, sys, time, urllib.parse, urllib.request
+from episode_parser import parse
+
+KEY = os.environ.get("YT_API_KEY", "").strip()
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(os.path.dirname(HERE), "catalog.json")
+PREV_URL = os.environ.get("PREV_URL", "")
+MIN_EPISODE_SEC = 30 * 60
+MAX_DRAMA_SCAN = 400      # newest uploads looked at per drama channel
+MAX_OTHER = 100           # newest uploads kept per non-drama channel
+
+
+def api(path, **params):
+    params["key"] = KEY
+    url = "https://www.googleapis.com/youtube/v3/" + path + "?" + urllib.parse.urlencode(params)
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as r:
+                return json.load(r)
+        except Exception as e:  # noqa
+            if attempt == 2:
+                raise
+            time.sleep(2 + attempt * 3)
+
+
+def norm(s):
+    return "".join(c for c in s.lower() if c.isalnum())
+
+
+def iso_secs(d):
+    m = re.fullmatch(r"P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", d or "")
+    if not m:
+        return 0
+    dd, h, mi, s = (int(x or 0) for x in m.groups())
+    return dd * 86400 + h * 3600 + mi * 60 + s
+
+
+def ts_ms(iso):
+    return int(time.mktime(time.strptime(iso[:19], "%Y-%m-%dT%H:%M:%S"))) * 1000 - time.timezone * 1000
+
+
+def load_prev():
+    if not PREV_URL:
+        return {}
+    try:
+        with urllib.request.urlopen(PREV_URL, timeout=30) as r:
+            return json.load(r)
+    except Exception:
+        return {}
+
+
+def channel_info(ids=None, handle=None):
+    p = {"part": "snippet,contentDetails,statistics"}
+    if ids:
+        p["id"] = ids
+    else:
+        p["forHandle"] = handle
+    items = api("channels", **p).get("items", [])
+    return items[0] if items else None
+
+
+def resolve(entry, prev_ids):
+    if entry.get("id"):
+        return channel_info(ids=entry["id"])
+    if entry.get("handle"):
+        return channel_info(handle=entry["handle"])
+    if entry["name"] in prev_ids:
+        return channel_info(ids=prev_ids[entry["name"]])
+    res = api("search", part="snippet", type="channel", q=entry["name"], maxResults=5).get("items", [])
+    for r in res:
+        if norm(r["snippet"]["channelTitle"]) == norm(entry["name"]):
+            info = channel_info(ids=r["snippet"]["channelId"])
+            if info and int(info["statistics"].get("subscriberCount", 0)) >= 1_000_000:
+                return info
+    return None
+
+
+def scan_uploads(playlist, limit):
+    out, token = [], None
+    while len(out) < limit:
+        p = {"part": "contentDetails", "playlistId": playlist, "maxResults": 50}
+        if token:
+            p["pageToken"] = token
+        d = api("playlistItems", **p)
+        for it in d.get("items", []):
+            cd = it["contentDetails"]
+            if cd.get("videoPublishedAt"):
+                out.append((cd["videoId"], cd["videoPublishedAt"]))
+        token = d.get("nextPageToken")
+        if not token:
+            break
+    return out[:limit]
+
+
+def details(ids):
+    res = {}
+    for i in range(0, len(ids), 50):
+        d = api("videos", part="snippet,contentDetails", id=",".join(ids[i:i + 50]))
+        for v in d.get("items", []):
+            if v["snippet"].get("liveBroadcastContent") == "live":
+                continue
+            res[v["id"]] = (v["snippet"]["title"], iso_secs(v["contentDetails"].get("duration")))
+    return res
+
+
+def main():
+    if not KEY:
+        sys.exit("YT_API_KEY is not set")
+    cfg = json.load(open(os.path.join(HERE, "channels.json"), encoding="utf-8"))["channels"]
+    prev = load_prev()
+    prev_ids = {c["name"]: c["id"] for c in prev.get("channels", []) if "name" in c}
+    channels, videos = [], []
+    for e in cfg:
+        try:
+            info = resolve(e, prev_ids)
+        except Exception as ex:
+            print("FAILED", e["name"], ex)
+            info = None
+        if not info:
+            print("skipped (not confirmed):", e["name"])
+            continue
+        cid = info["id"]
+        uploads = info["contentDetails"]["relatedPlaylists"]["uploads"]
+        limit = MAX_DRAMA_SCAN if e["cat"] == "Dramas" else MAX_OTHER
+        rows = scan_uploads(uploads, limit)
+        det = details([r[0] for r in rows])
+        kept = 0
+        for vid, pub in rows:
+            if vid not in det:
+                continue
+            title, dur = det[vid]
+            series, ep, is_ep, is_teaser = parse(title)
+            short = 0 < dur < MIN_EPISODE_SEC
+            teaser = is_teaser or (short and is_ep)
+            episode = is_ep and not short
+            if e["cat"] == "Dramas" and not (episode or teaser):
+                continue
+            o = {"i": vid, "c": cid, "t": title, "p": ts_ms(pub), "d": dur, "s": series,
+                 "k": norm(series), "f": (1 if episode else 0) | (2 if teaser else 0)}
+            if ep is not None:
+                o["e"] = ep
+            videos.append(o)
+            kept += 1
+        thumb = info["snippet"]["thumbnails"].get("default", {}).get("url", "")
+        channels.append({"id": cid, "name": e["name"], "title": info["snippet"]["title"], "thumb": thumb, "cat": e["cat"]})
+        print(f"{e['name']}: {kept} videos")
+    if not channels:
+        sys.exit("nothing resolved - refusing to publish an empty catalogue")
+    out = {"v": 1, "t": int(time.time() * 1000), "channels": channels, "videos": videos}
+    with open(OUT, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+    print("wrote", OUT, len(videos), "videos", os.path.getsize(OUT) // 1024, "KB")
+
+
+if __name__ == "__main__":
+    main()

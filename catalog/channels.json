@@ -1,0 +1,25 @@
+{
+  "_note": "Channels pre-indexed for everybody. Give a channel id (UC...) or a handle you checked by hand; entries with only a name are found through the YouTube API and accepted only if the title matches exactly and the channel has 1M+ subscribers.",
+  "channels": [
+    {"name": "ARY Digital HD", "cat": "Dramas", "id": "UC4JCksJF76g_MdzPVBJoC3Q"},
+    {"name": "HUM TV", "cat": "Dramas", "id": "UCEeEQxm6qc_qaTE7qTV5aLQ"},
+    {"name": "Har Pal Geo", "cat": "Dramas", "handle": "@harpalgeoofficial"},
+    {"name": "Geo Kahani", "cat": "Dramas", "handle": "@geokahani"},
+    {"name": "Green TV Entertainment", "cat": "Dramas"},
+    {"name": "Express TV", "cat": "Dramas"},
+    {"name": "ARY Zindagi", "cat": "Dramas"},
+    {"name": "Aaj Entertainment", "cat": "Dramas"},
+    {"name": "HUM Sitaray", "cat": "Dramas"},
+    {"name": "Urdu 1", "cat": "Dramas"},
+    {"name": "Geo News", "cat": "News", "handle": "@geonews"},
+    {"name": "ARY News", "cat": "News", "handle": "@arynewstvofficial"},
+    {"name": "SAMAA TV", "cat": "News", "handle": "@samaatv"},
+    {"name": "Express News", "cat": "News"},
+    {"name": "Dawn News", "cat": "News"},
+    {"name": "Dunya News", "cat": "News"},
+    {"name": "BROTHERS VLOG", "cat": "Vloggers", "handle": "@itsbrothersvlog"},
+    {"name": "Ali Anas Khan", "cat": "Vloggers", "handle": "@alianaskhan"},
+    {"name": "Chota Ali vlogs", "cat": "Vloggers", "handle": "@chotaalivlogs"},
+    {"name": "Ak Ultra", "cat": "Vloggers", "handle": "@ak_ultra"}
+  ]
+}

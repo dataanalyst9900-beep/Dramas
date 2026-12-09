@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -29,6 +30,8 @@ object Repo {
 
     val channels = MutableStateFlow<List<Channel>>(emptyList())
     val videos = MutableStateFlow<List<Video>>(emptyList())
+    /** Videos found by the in-app YouTube search that are not part of the library; the player looks them up here. */
+    val adhoc = java.util.concurrent.ConcurrentHashMap<String, Video>()
     val progress = MutableStateFlow<Map<String, Progress>>(emptyMap())
     val favorites = MutableStateFlow<Set<String>>(emptySet())
     val status = MutableStateFlow("")
@@ -86,9 +89,14 @@ object Repo {
             // everything (channels, indexed videos, favourites, progress) is kept across updates; only the downloaded APK is cleaned up
             try { File(app.cacheDir, "updates").deleteRecursively() } catch (e: Exception) { }
             loadFiles()
-            if (System.currentTimeMillis() - prefs.getLong("lastRefresh", 0L) > 30 * 60 * 1000L) refreshAll()
-            combine(channels, videos) { c, v -> dramaSeries(c, v) }.conflate().collect {
-                series.value = it
+            // the first screen must appear at once; network refresh waits until the user has had a few quiet seconds
+            launch {
+                delay(20_000)
+                syncCatalog()
+                if (System.currentTimeMillis() - prefs.getLong("lastRefresh", 0L) > 30 * 60 * 1000L) refreshAll()
+            }
+            combine(channels, videos) { c, v -> c to v }.conflate().collect { (c, v) ->
+                series.value = withContext(Dispatchers.Default) { dramaSeries(c, v) }
                 ready.value = true
             }
         }
@@ -118,7 +126,11 @@ object Repo {
             val a = JSONArray(file("videos.json").takeIf { it.exists() }?.readText() ?: "[]")
             videos.value = (0 until a.length()).map { i ->
                 val o = a.getJSONObject(i)
-                Video.create(o.getString("i"), o.getString("c"), o.getString("t"), o.optLong("p"), o.optLong("d"))
+                if (o.has("s")) Video.restore(
+                    o.getString("i"), o.getString("c"), o.getString("t"), o.optLong("p"), o.optLong("d"),
+                    o.getString("s"), o.getString("k"), if (o.has("e")) o.getInt("e") else null,
+                    o.optInt("f") and 1 != 0, o.optInt("f") and 2 != 0,
+                ) else Video.create(o.getString("i"), o.getString("c"), o.getString("t"), o.optLong("p"), o.optLong("d"))
             }
         } catch (e: Exception) { }
     }
@@ -168,7 +180,10 @@ object Repo {
     private fun saveVideos() = synchronized(lock) {
         val a = JSONArray()
         videos.value.forEach {
-            a.put(JSONObject().put("i", it.id).put("c", it.channelId).put("t", it.title).put("p", it.published).put("d", it.durationSec))
+            val o = JSONObject().put("i", it.id).put("c", it.channelId).put("t", it.title).put("p", it.published).put("d", it.durationSec)
+                .put("s", it.series).put("k", it.seriesKey).put("f", (if (it.isEpisode) 1 else 0) or (if (it.isTeaser) 2 else 0))
+            it.episode?.let { e -> o.put("e", e) }
+            a.put(o)
         }
         file("videos.json").writeText(a.toString())
     }
@@ -339,7 +354,29 @@ object Repo {
         }
     }
 
+    /** Adds this channel's videos from the shared catalogue (no YouTube crawling needed). */
+    private fun mergeCatalog(chId: String): Int {
+        val fromCat = Catalog.videosFor(chId)
+        if (fromCat.isEmpty()) return 0
+        val have = videos.value.asSequence().filter { it.channelId == chId }.map { it.id }.toHashSet()
+        val add = fromCat.filter { it.id !in have }
+        if (add.isNotEmpty()) { videos.value = videos.value + add; saveVideos() }
+        return add.size
+    }
+
+    /** Pulls the newest shared catalogue and tops up every channel you follow that is in it. */
+    fun syncCatalog() {
+        try {
+            if (!Catalog.ensure()) return
+            channels.value.forEach { if (Catalog.hasChannel(it.id)) mergeCatalog(it.id) }
+        } catch (e: Exception) { }
+    }
+
     private fun refreshChannelNow(ch: Channel, first: Boolean): Int {
+        if (videos.value.none { it.channelId == ch.id } && Catalog.ensure()) {
+            setInfo(ch.id, "running", "Loading from the shared catalogue...")
+            mergeCatalog(ch.id)
+        }
         val known = videos.value.filter { it.channelId == ch.id }.map { it.id }.toSet()
         val fetched = YouTube.fetchVideos(
             ch, apiKey.value, known, first || known.isEmpty() || known.size < 150,

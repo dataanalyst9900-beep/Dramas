@@ -1,0 +1,31 @@
+name: Update catalogue
+
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  catalogue:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build catalog.json
+        env:
+          YT_API_KEY: ${{ secrets.YT_API_KEY }}
+          PREV_URL: https://raw.githubusercontent.com/${{ github.repository }}/data/catalog.json
+        run: |
+          if [ -z "$YT_API_KEY" ]; then echo "Add the repository secret YT_API_KEY first (Settings > Secrets and variables > Actions)"; exit 1; fi
+          python3 catalog/build_catalog.py
+      - name: Publish to the data branch
+        run: |
+          mkdir /tmp/out && cp catalog.json /tmp/out/
+          cd /tmp/out
+          git init -q
+          git checkout -q -b data
+          git add catalog.json
+          git -c user.name=mytv-bot -c user.email=bot@users.noreply.github.com commit -qm "catalogue $(date -u +'%Y-%m-%d %H:%M')"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data

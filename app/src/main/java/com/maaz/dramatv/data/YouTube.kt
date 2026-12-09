@@ -54,6 +54,9 @@ object YouTube {
         }
     } catch (e: Exception) { null }
 
+    /** Plain GET of any address (used for the shared catalogue); goes around an active VPN like the other lookups. */
+    fun getText(url: String): String = retry(2) { http(url) }
+
     private fun http(url: String, ua: String = UA_DESKTOP, postJson: String? = null): String {
         val u = URL(url)
         val c = (plainNetwork()?.openConnection(u) ?: u.openConnection()) as HttpURLConnection
@@ -253,6 +256,39 @@ object YouTube {
                             var th = c.optJSONObject("thumbnail")?.optJSONArray("thumbnails")?.optJSONObject(0)?.optString("url")
                             if (th != null && th.startsWith("//")) th = "https:$th"
                             out.add(Hit(id, title, badges.contains("VERIFIED"), subs, th))
+                        }
+                    }
+                    val keys = n.keys()
+                    while (keys.hasNext()) scan(n.opt(keys.next()))
+                }
+                is JSONArray -> for (i in 0 until n.length()) scan(n.opt(i))
+            }
+        }
+        scan(JSONObject(json))
+        return out
+    }
+
+    /** Plain YouTube video search (for the in-app search box when something isn't in the library yet). */
+    fun searchVideos(query: String): List<Video> {
+        val url = "https://www.youtube.com/results?search_query=" + java.net.URLEncoder.encode(query, "UTF-8") + "&sp=EgIQAQ%3D%3D"
+        val html = retry(2) { http(url) }
+        val json = extractJson(html, "ytInitialData") ?: return emptyList()
+        val out = ArrayList<Video>()
+        val seen = HashSet<String>()
+        fun scan(n: Any?) {
+            if (out.size >= 24) return
+            when (n) {
+                is JSONObject -> {
+                    val v = n.optJSONObject("videoRenderer")
+                    if (v != null) {
+                        val id = v.optString("videoId")
+                        val title = text(v.optJSONObject("title"))
+                        if (id.length == 11 && title.isNotBlank() && seen.add(id)) {
+                            val who = text(v.optJSONObject("ownerText")).ifBlank { text(v.optJSONObject("longBylineText")) }
+                            val dur = videoDuration(v)
+                            val base = Video.create(id, "web", title, System.currentTimeMillis(), dur)
+                            // the channel name is shown as the series label for one-off results
+                            out.add(base.copy(series = who.ifBlank { base.series }, isEpisode = false, isTeaser = false))
                         }
                     }
                     val keys = n.keys()

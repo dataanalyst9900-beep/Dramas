@@ -157,7 +157,7 @@ private fun fmt(sec: Double): String {
 fun PlayerScreen(queueIds: List<String>, startIndex: Int, onExit: () -> Unit) {
     val queue = remember {
         val m = Repo.videos.value.associateBy { it.id }
-        queueIds.mapNotNull { m[it] }
+        queueIds.mapNotNull { m[it] ?: Repo.adhoc[it] }
     }
     if (queue.isEmpty()) {
         LaunchedEffect(Unit) { onExit() }
@@ -289,7 +289,12 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
     val vpnExit by VpnManager.exit.collectAsState()
     val vpnState by VpnManager.state.collectAsState()
     val exo = remember {
-        ExoPlayer.Builder(ctx).build().also { it.playWhenReady = true }
+        ExoPlayer.Builder(ctx)
+            .setLoadControl(
+                androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(25_000, 90_000, 1_500, 3_000).build()
+            )
+            .build().also { it.playWhenReady = true }
     }
     val surface = remember { SurfaceView(ctx).also { exo.setVideoSurfaceView(it) } }
     val saveTick = remember { intArrayOf(0) }
@@ -451,7 +456,8 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             }
             story = r.story
             val http = DefaultHttpDataSource.Factory().setUserAgent(STREAM_UA).setAllowCrossProtocolRedirects(true)
-            val f = ProgressiveMediaSource.Factory(http)
+                .setConnectTimeoutMs(10_000).setReadTimeoutMs(15_000)
+            val f = ProgressiveMediaSource.Factory(com.maaz.dramatv.net.ChunkedDataSource.Factory(http))
             val vs = f.createMediaSource(MediaItem.fromUri(r.video))
             exo.setMediaSource(if (r.audio != null) MergingMediaSource(vs, f.createMediaSource(MediaItem.fromUri(r.audio))) else vs)
             exo.prepare()
@@ -618,7 +624,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             if (loading) LoadingOverlay(video, "Preparing stream...")
             else if (buffering) {
                 CircularProgressIndicator(
-                    color = C.green, trackColor = Color(0x33FFFFFF), strokeWidth = 5.dp,
+                    color = NF_RED, trackColor = Color(0x33FFFFFF), strokeWidth = 5.dp,
                     modifier = Modifier.align(Alignment.Center).size(64.dp),
                 )
             }
@@ -665,52 +671,49 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
         }
 
         if (overlay) {
+            // Netflix layout: red timeline with the time left on its right, then Play / Back 10 / Forward 10 on the left,
+            // the title in the middle and Next episode on the right. Nothing else.
+            Box(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().height(110.dp)
+                    .background(Brush.verticalGradient(listOf(Color(0xB3000000), Color.Transparent)))
+            )
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000), Color(0xF2000000))))
-                    .padding(start = 64.dp, end = 64.dp, top = 60.dp, bottom = 30.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD9000000), Color(0xF2000000))))
+                    .padding(start = 56.dp, end = 56.dp, top = 80.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Txt(if (video.isEpisode || video.isTeaser) video.series else video.title, 32, bold = true, maxLines = 1)
-                Txt(
-                    (if (video.isTeaser) "TEASER for Episode ${video.episode} - up next  -  " else if (video.episode != null) "Episode ${video.episode}  -  " else "") + "${index + 1} of ${queue.size} in queue",
-                    16, C.sub,
-                )
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Txt(fmt(scrub ?: cur), 16, if (scrub != null) C.green else C.text, scrub != null)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     Box(Modifier.weight(1f)) {
                         SeekBar(cur, dur, scrub, seekFocused, story, sheets, video.thumb, seekFr) { seekFocused = it }
                     }
-                    Txt(fmt(dur), 16, C.sub)
-                }
-                if (seekFocused) {
-                    Txt(
-                        if (scrub != null) "Release to jump to ${fmt(scrub ?: cur)}  -  OK to jump now  -  Back to cancel"
-                        else "Left / Right to scrub the timeline  -  OK to play / pause  -  Down for more buttons",
-                        13, C.sub,
-                    )
+                    Txt(if (dur > 0) remaining(dur - (scrub ?: cur)) else "", 18, Color.White, false)
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Start) {
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        NfBtn(if (playing) "pause" else "play", { togglePlay() }, playFr)
+                        NfBtn("back", { seek(-10) })
+                        NfBtn("fwd", { seek(10) })
+                    }
+                    Column(Modifier.weight(1.3f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Txt(if (video.isEpisode || video.isTeaser) video.series else video.title, 20, bold = true, maxLines = 1)
+                        val sub = if (video.isTeaser) "Teaser for episode ${video.episode}" else if (video.episode != null) "Episode ${video.episode}" else ""
+                        if (sub.isNotEmpty()) Txt(sub, 14, Color(0xFFB3B3B3), maxLines = 1)
+                    }
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                         if (video.isTeaser) PillBtn("Skip teaser") { next() }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RoundBtn("prev", 54, { prev() })
-                        RoundBtn("back", 54, { seek(-10) })
-                        RoundBtn(if (playing) "pause" else "play", 74, { togglePlay() }, playFr)
-                        RoundBtn("fwd", 54, { seek(10) })
-                        RoundBtn("next", 54, { next() })
-                    }
-                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                        PillBtn("Skip Ad") { skipAd() }
-                        PillBtn("YouTube app") { openYoutube() }
-                        PillBtn("Close") { onExit() }
+                        if (!nativeMode && !webMode) PillBtn("Skip ad") { skipAd() }
+                        if (index + 1 < queue.size) NfBtn("next", { next() })
                     }
                 }
             }
         }
     }
+}
+
+private fun remaining(sec: Double): String {
+    val m = (sec.coerceAtLeast(0.0) / 60).toLong().coerceAtLeast(if (sec > 0) 1 else 0)
+    return if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min"
 }
 
 /** Timeline with a Netflix-style preview picture above the playhead while scrubbing. */
@@ -728,7 +731,7 @@ private fun SeekBar(
 ) {
     val shown = scrub ?: cur
     val frac = if (dur > 0) (shown / dur).toFloat().coerceIn(0f, 1f) else 0f
-    val trackH = if (focused) 12.dp else 6.dp
+    val trackH = if (focused) 10.dp else 5.dp
     BoxWithConstraints(
         Modifier.fillMaxWidth().height(32.dp)
             .focusRequester(focusRequester)
@@ -736,10 +739,10 @@ private fun SeekBar(
             .focusable()
     ) {
         val barW = maxWidth
-        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(trackH).background(Color(0x55FFFFFF), RoundedCornerShape(6.dp)))
-        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(frac).height(trackH).background(C.green, RoundedCornerShape(6.dp)))
+        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(trackH).background(Color(0x66FFFFFF), RoundedCornerShape(6.dp)))
+        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(frac).height(trackH).background(NF_RED, RoundedCornerShape(6.dp)))
         if (focused || scrub != null) {
-            Box(Modifier.align(Alignment.CenterStart).offset(x = barW * frac - 11.dp).size(22.dp).background(Color.White, CircleShape))
+            Box(Modifier.align(Alignment.CenterStart).offset(x = barW * frac - 11.dp).size(22.dp).background(NF_RED, CircleShape))
         }
         if (scrub != null) {
             val bw = 216.dp
@@ -786,52 +789,69 @@ private fun PillBtn(label: String, onClick: () -> Unit) {
     }
 }
 
-/** Round transport button with a drawn icon (no icon fonts needed on the TV). */
+private val NF_RED = Color(0xFFE50914)
+
+/** Netflix-style transport icon: no fill until focused, then a soft white disc. */
 @Composable
-private fun RoundBtn(kind: String, dia: Int, onClick: () -> Unit, focusRequester: FocusRequester? = null) {
-    Focusable(onClick, Modifier.size(dia.dp), CircleShape, focusRequester) { f ->
-        val ink = if (f) Color.Black else Color.White
+private fun NfBtn(kind: String, onClick: () -> Unit, focusRequester: FocusRequester? = null) {
+    Focusable(onClick, Modifier.size(64.dp), CircleShape, focusRequester) { f ->
         Box(
-            Modifier.fillMaxSize().background(if (f) Color.White else if (kind == "play" || kind == "pause") C.accent else Color(0x40FFFFFF)),
+            Modifier.fillMaxSize().background(if (f) Color(0x33FFFFFF) else Color.Transparent),
             contentAlignment = Alignment.Center,
-        ) {
-            val seekIcon = kind == "back" || kind == "fwd"
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Canvas(Modifier.size((dia * (if (seekIcon) 0.34f else 0.40f)).dp)) {
-                    val w = size.width
-                    val h = size.height
-                    fun tri(x0: Float, x1: Float) = Path().apply {
-                        if (x1 > x0) { moveTo(x0, 0f); lineTo(x1, h / 2); lineTo(x0, h) } else { moveTo(x0, 0f); lineTo(x1, h / 2); lineTo(x0, h) }
-                        close()
-                    }
-                    when (kind) {
-                        "play" -> drawPath(tri(w * 0.15f, w), ink)
-                        "pause" -> {
-                            drawRect(ink, Offset(w * 0.12f, 0f), Size(w * 0.28f, h))
-                            drawRect(ink, Offset(w * 0.60f, 0f), Size(w * 0.28f, h))
-                        }
-                        "next" -> {
-                            drawPath(tri(0f, w * 0.78f), ink)
-                            drawRect(ink, Offset(w * 0.84f, 0f), Size(w * 0.16f, h))
-                        }
-                        "prev" -> {
-                            drawPath(tri(w, w * 0.22f), ink)
-                            drawRect(ink, Offset(0f, 0f), Size(w * 0.16f, h))
-                        }
-                        "fwd" -> {
-                            drawPath(tri(0f, w * 0.5f), ink)
-                            drawPath(tri(w * 0.5f, w), ink)
-                        }
-                        "back" -> {
-                            drawPath(tri(w * 0.5f, 0f), ink)
-                            drawPath(tri(w, w * 0.5f), ink)
-                        }
-                    }
+        ) { NfIcon(kind, 34.dp, Color.White) }
+    }
+}
+
+@Composable
+private fun NfIcon(kind: String, dia: androidx.compose.ui.unit.Dp, ink: Color) {
+    Box(Modifier.size(dia), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            when (kind) {
+                "play" -> drawPath(Path().apply { moveTo(w * 0.2f, h * 0.08f); lineTo(w * 0.9f, h * 0.5f); lineTo(w * 0.2f, h * 0.92f); close() }, ink)
+                "pause" -> {
+                    drawRect(ink, Offset(w * 0.16f, h * 0.08f), Size(w * 0.24f, h * 0.84f))
+                    drawRect(ink, Offset(w * 0.60f, h * 0.08f), Size(w * 0.24f, h * 0.84f))
                 }
-                if (seekIcon) Txt("10s", 11, ink, true)
+                "next" -> {
+                    drawPath(Path().apply { moveTo(w * 0.08f, h * 0.1f); lineTo(w * 0.72f, h * 0.5f); lineTo(w * 0.08f, h * 0.9f); close() }, ink)
+                    drawRect(ink, Offset(w * 0.78f, h * 0.1f), Size(w * 0.14f, h * 0.8f))
+                }
+                "fwd" -> drawSeekArc(ink)
+                "back" -> androidx.compose.ui.graphics.drawscope.scale(-1f, 1f, Offset(w / 2, h / 2)) { drawSeekArc(ink) }
             }
         }
+        if (kind == "back" || kind == "fwd") Txt("10", 11, ink, true)
     }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSeekArc(ink: Color) {
+    val w = size.width
+    val r = w * 0.40f
+    val c = Offset(w / 2, size.height / 2)
+    drawArc(
+        ink, startAngle = -10f, sweepAngle = 300f, useCenter = false,
+        topLeft = Offset(c.x - r, c.y - r), size = Size(2 * r, 2 * r),
+        style = androidx.compose.ui.graphics.drawscope.Stroke(w * 0.085f),
+    )
+    val a = Math.toRadians(-70.0)
+    val px = c.x + r * kotlin.math.cos(a).toFloat()
+    val py = c.y + r * kotlin.math.sin(a).toFloat()
+    val tx = (-kotlin.math.sin(a)).toFloat()
+    val ty = kotlin.math.cos(a).toFloat()
+    val nx = -ty
+    val ny = tx
+    val hl = w * 0.2f
+    drawPath(
+        Path().apply {
+            moveTo(px + tx * hl, py + ty * hl)
+            lineTo(px - tx * hl * 0.2f + nx * hl * 0.8f, py - ty * hl * 0.2f + ny * hl * 0.8f)
+            lineTo(px - tx * hl * 0.2f - nx * hl * 0.8f, py - ty * hl * 0.2f - ny * hl * 0.8f)
+            close()
+        },
+        ink,
+    )
 }
 
 @Composable
@@ -839,7 +859,7 @@ private fun LoadingOverlay(v: Video, text: String) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Img(v.bigThumb, Modifier.fillMaxSize().alpha(0.28f))
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            CircularProgressIndicator(color = C.green, trackColor = Color(0x33FFFFFF), strokeWidth = 6.dp, modifier = Modifier.size(72.dp))
+            CircularProgressIndicator(color = NF_RED, trackColor = Color(0x33FFFFFF), strokeWidth = 6.dp, modifier = Modifier.size(72.dp))
             Txt(if (v.isEpisode || v.isTeaser) v.series else v.title, 28, bold = true, maxLines = 1)
             if (v.episode != null) Txt(if (v.isTeaser) "Teaser - Episode ${v.episode}" else "Episode ${v.episode}", 18, C.sub)
             Txt(text, 15, C.sub)

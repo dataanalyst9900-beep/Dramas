@@ -115,16 +115,27 @@ fun HomeScreen(
     val followed = remember(series, progress, favs) {
         series.filter { s -> s.key in favs || s.episodes.any { (progress[it.id]?.pos ?: 0L) >= 600L } }
     }
+    // how many episodes came out after the last one you watched (or after you added the drama to My List)
+    fun newCount(s: Series): Int {
+        val lastWatched = s.episodes.filter { progress[it.id] != null }.maxOfOrNull { it.episode ?: 0 }
+        val base = lastWatched ?: seen[s.key] ?: return 0
+        return s.episodes.count { (it.episode ?: 0) > base }
+    }
     fun badge(s: Series): String? {
-        val newest = s.newest.episode ?: return null
-        if (s.key in favs && newest > (seen[s.key] ?: newest)) return "NEW EP $newest"
-        val last = s.episodes.filter { progress[it.id] != null }.maxOfOrNull { it.episode ?: 0 } ?: return null
-        return if (newest > last) "NEW EP $newest" else null
+        val n = newCount(s)
+        return when {
+            n <= 0 -> null
+            n == 1 -> "NEW EP ${s.newest.episode}"
+            else -> "$n NEW EPS"
+        }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
         // newest uploads of the dramas you follow first (with nothing followed yet: the newest uploads overall)
-        val latest = if (followed.isNotEmpty()) followed else series
+        val latest = remember(followed, series, progress, seen) {
+            if (followed.isNotEmpty()) followed.sortedWith(compareByDescending<Series> { newCount(it) > 0 }.thenByDescending { it.latestPublished })
+            else series
+        }
         MiniRail(if (followed.isNotEmpty()) "Latest updates" else "Latest uploads") {
             items(latest.take(20), key = { "l" + it.key }) { s -> MiniCard(s, badge(s)) { onSeries(s) } }
         }

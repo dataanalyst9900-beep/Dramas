@@ -146,6 +146,7 @@ fun VpnScreen(onPhone: () -> Unit) {
     val warpScope = androidx.compose.runtime.rememberCoroutineScope()
     val installed = remember { knownVpnApps.filter { launchIntent(ctx, it.second) != null } }
 
+    var portMsg by remember { mutableStateOf("") }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) VpnManager.connect(ctx, conf, perApp)
     }
@@ -189,6 +190,25 @@ fun VpnScreen(onPhone: () -> Unit) {
                     }
                 },
             )
+            TvButton(
+                "Find a working port (fixes \"connected but 0 bytes\")",
+                {
+                    if (conf.isBlank()) { portMsg = "Import a config first."; return@TvButton }
+                    if (VpnService.prepare(ctx) != null) { portMsg = "Press Connect once and allow the VPN permission, then try again."; return@TvButton }
+                    portMsg = "Starting..."
+                    warpScope.launch {
+                        val c = VpnManager.findWorkingPort(ctx, conf, perApp) { portMsg = it }
+                        if (c != null) {
+                            Repo.setVpnConfig(c)
+                            portMsg = "Working! Server ${VpnManager.endpoint(c)} answers - saved and connected."
+                        } else {
+                            portMsg = "No port answered. Your internet provider is probably blocking WireGuard, or this server is dead. " +
+                                "Try: (1) the TV on your phone's hotspot, (2) a different server/country config, (3) the Proton VPN app on the TV with Stealth."
+                        }
+                    }
+                },
+            )
+            if (portMsg.isNotBlank()) Txt(portMsg, 16, C.text)
             if (testMsg.isNotBlank()) Txt(testMsg, 16, C.text)
             else if (exit.isNotBlank()) Txt("Appearing from: $exit", 15, C.green)
             TvButton(
