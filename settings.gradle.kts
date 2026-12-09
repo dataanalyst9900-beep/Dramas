@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "DramaTV"
 include(":app")
+include(":phone")

@@ -1,6 +1,17 @@
 package com.maaz.dramatv.ui
 
+import android.app.Activity
+import android.net.VpnService
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
+import com.maaz.dramatv.net.Remote
+import com.maaz.dramatv.net.RemoteCmd
+import com.maaz.dramatv.net.VpnManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,6 +55,13 @@ fun App() {
     val series = remember(videos) { buildSeries(videos) }
     val chName = remember(channels) { channels.associate { it.id to it.title } }
 
+    val ctx = LocalContext.current
+    val seriesNow by rememberUpdatedState(series)
+    val vpnLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == Activity.RESULT_OK) VpnManager.connect(ctx, Repo.vpnConfig.value, Repo.vpnPerApp.value)
+    }
+    SideEffect { Remote.depth = stack.size }
+
     fun push(s: Screen) { stack.add(s) }
     fun tab(s: Screen) { stack.clear(); stack.add(s) }
     fun playSeries(s: Series, i: Int) {
@@ -61,6 +79,26 @@ fun App() {
         val s = series.firstOrNull { it.key == v.groupKey }
         val i = s?.episodes?.indexOfFirst { it.id == v.id } ?: -1
         if (s != null && i >= 0 && !v.isTeaser) playSeries(s, i) else push(Screen.Player(listOf(v.id), 0))
+    }
+
+    LaunchedEffect(Unit) {
+        Remote.commands.collect { cmd ->
+            when (cmd) {
+                is RemoteCmd.PlaySeries -> {
+                    val s = seriesNow.firstOrNull { it.key == cmd.key }
+                    if (s != null) {
+                        if (stack.last() is Screen.Player) stack.removeAt(stack.lastIndex)
+                        playSeries(s, cmd.index.coerceIn(0, s.episodes.size - 1))
+                    }
+                }
+                is RemoteCmd.VpnConnect -> {
+                    val i = VpnService.prepare(ctx)
+                    if (i != null) vpnLauncher.launch(i)
+                    else VpnManager.connect(ctx, Repo.vpnConfig.value, Repo.vpnPerApp.value)
+                }
+                is RemoteCmd.PlayerCmd -> {}
+            }
+        }
     }
 
     BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }

@@ -4,7 +4,7 @@ Add YouTube channels, and the app fetches every upload, groups them into dramas 
 and gives you a TV-style browse screen: hero banner, "Continue Watching", "Latest Episodes", a row per channel,
 drama pages with an episode grid, resume, auto-play next episode.
 
-## Build the APK (no Android Studio needed)
+## Build the APKs (no Android Studio needed)
 
 Your other apps build through GitHub Actions; this one is the same. In CMD:
 
@@ -27,12 +27,28 @@ send me the error lines.
 Install "Downloader" from the TV's app store, enter the release URL, install the APK (allow unknown sources when asked).
 Or over Wi-Fi from CMD with adb: `adb connect <tv-ip>:5555` then `adb install -r DramaTV.apk`.
 
+## Phone companion: DramaTV Remote
+
+The same build also produces `DramaTVRemote.apk` for your Android phone (install it from the same Releases page).
+
+1. On the TV open **Channels > Add from phone**. It shows the TV address and a 6-digit **PIN**.
+2. Open DramaTV Remote on the phone (same Wi-Fi). It finds the TV automatically (or type the address) - enter the PIN once.
+3. Three tabs:
+   - **Library**: browse every drama, tap an episode and it starts on the TV (with teasers and auto-next).
+   - **Remote**: now-playing bar, D-pad (Up/Down/Left/Right/OK/Back) and player buttons (prev, -10s, play/pause, +10s, next, skip ad, exit).
+   - **Manage**: add/remove/refresh channels, ad blocker and teaser switches, extra blocked domains, YouTube API key,
+     VPN (import a `.conf` file straight from the phone, connect/disconnect, "only DramaTV" switch).
+4. No phone app? `http://<tv-address>:8765/<PIN>` in any phone browser still lets you add channels, the API key and a VPN config.
+
+Notes: the TV listens only while DramaTV is open on screen. Everything stays on your home network (plain HTTP + PIN, so
+don't use it on public Wi-Fi). "Generate a new PIN" on the same TV screen locks out old pairings. The first VPN connect
+asks for the Android VPN permission on the TV; accept it once with the TV remote.
+
 ## First run
 
-1. **Channels > Add**, or **Add from phone** (open the shown address in your phone browser and type there).
-   Accepted: `@ARYDigital`, a channel URL, a playlist URL, or a `UC...` channel id.
-2. Optional but recommended: add a free **YouTube Data API key** (Settings). Without it a channel shows only its
-   latest ~15 uploads (RSS limit); with it, the full back catalogue loads. Free quota is 10,000 units/day;
+1. **Channels > Add**, or add from the phone app. Accepted: `@ARYDigital`, a channel URL, a playlist URL, or a `UC...` channel id.
+2. Optional but recommended: add a free **YouTube Data API key** (Settings, or the phone app). Without it a channel shows
+   only its latest ~15 uploads (RSS limit); with it, the full back catalogue loads. Free quota is 10,000 units/day;
    a 1,000-video channel costs about 20 units.
 
 ## How episodes and teasers are organised

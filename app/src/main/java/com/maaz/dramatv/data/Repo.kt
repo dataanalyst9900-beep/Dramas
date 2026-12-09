@@ -75,6 +75,13 @@ object Repo {
     }
 
     // ---------- settings ----------
+    /** Pairing PIN for the phone companion (stable until the user regenerates it). */
+    val pin: String
+        get() = prefs.getString("pin", null)
+            ?: (100000..999999).random().toString().also { prefs.edit().putString("pin", it).apply() }
+
+    fun resetPin() { prefs.edit().remove("pin").apply() }
+
     fun setApiKey(v: String) { apiKey.value = v.trim(); prefs.edit().putString("apiKey", v.trim()).apply() }
     fun setAdBlock(v: Boolean) { adBlock.value = v; prefs.edit().putBoolean("adBlock", v).apply() }
     fun setCustomDomains(v: String) { customDomains.value = v; prefs.edit().putString("domains", v).apply() }

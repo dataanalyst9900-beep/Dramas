@@ -22,15 +22,21 @@ jobs:
           gradle-version: 8.9
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon
-      - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk DramaTV.apk
+      - name: Rename APKs
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk DramaTV.apk
+          cp phone/build/outputs/apk/debug/phone-debug.apk DramaTVRemote.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: DramaTV-apk
-          path: DramaTV.apk
+          name: DramaTV-apks
+          path: |
+            DramaTV.apk
+            DramaTVRemote.apk
       - name: Publish release "latest"
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: DramaTV latest build
-          files: DramaTV.apk
+          files: |
+            DramaTV.apk
+            DramaTVRemote.apk

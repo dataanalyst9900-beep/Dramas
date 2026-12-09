@@ -30,7 +30,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.maaz.dramatv.data.Repo
 import com.maaz.dramatv.net.AdBlocker
-import com.maaz.dramatv.net.SetupServer
+import com.maaz.dramatv.net.Remote
+import com.maaz.dramatv.net.RemoteHost
 import com.maaz.dramatv.net.VpnManager
 import kotlinx.coroutines.runBlocking
 
@@ -204,43 +205,32 @@ fun VpnScreen(onPhone: () -> Unit) {
 private fun launchIntent(ctx: Context, pkg: String) =
     ctx.packageManager.getLeanbackLaunchIntentForPackage(pkg) ?: ctx.packageManager.getLaunchIntentForPackage(pkg)
 
-// ------------------------------------------------------------------ Add from phone
+// ------------------------------------------------------------------ Phone companion
 
 @Composable
 fun PhoneScreen() {
-    val pin = remember { (1000..9999).random().toString() }
-    var ip by remember { mutableStateOf<String?>(null) }
-    val log = remember { mutableStateListOf<String>() }
-
-    DisposableEffect(Unit) {
-        ip = SetupServer.localIp()
-        val h = Handler(Looper.getMainLooper())
-        fun note(m: String): String { h.post { log.add(0, m) }; return m }
-        val server = SetupServer(
-            port = 8765,
-            pin = pin,
-            onChannel = { v -> note(try { runBlocking { Repo.addChannel(v) } } catch (e: Exception) { "Couldn't add: ${e.message}" }) },
-            onKey = { v -> Repo.setApiKey(v); note("API key saved") },
-            onVpn = { v ->
-                val err = VpnManager.validate(v)
-                if (err == null) { Repo.setVpnConfig(v); note("VPN config saved - open VPN settings on the TV and press Connect") }
-                else note("That config isn't valid: $err")
-            },
-            onDomains = { v -> Repo.setCustomDomains(v); note("Block list saved") },
-        )
-        server.start()
-        onDispose { server.stop() }
-    }
+    val ip = remember { RemoteHost.localIp() }
+    var pin by remember { mutableStateOf(Repo.pin) }
+    val log by Remote.log.collectAsState()
 
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 48.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 48.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Txt("Add from your phone", 28, bold = true)
-        Txt("Your phone must be on the same Wi-Fi as this TV. Open this address in your phone's browser:", 17, C.sub)
-        Txt(if (ip != null) "http://$ip:8765/$pin" else "Couldn't read the TV's Wi-Fi address - check the network connection.", 34, C.accent, true)
-        Txt("There you can add channels, paste your API key and import a VPN config using your phone's keyboard.", 16, C.sub)
-        Txt("Activity", 20, bold = true, modifier = Modifier.padding(top = 10.dp))
+        Txt("Phone companion", 28, bold = true)
+        Txt(
+            "Install DramaTV Remote on your phone (DramaTVRemote.apk, from the same GitHub release). " +
+                "It finds this TV on your Wi-Fi by itself; you only type this PIN once:",
+            17, C.sub,
+        )
+        Txt("PIN  $pin", 44, C.accent, true)
+        Txt(if (ip != null) "TV address: $ip" else "Couldn't read the TV's Wi-Fi address - check the network connection.", 20)
+        Txt(
+            "No app? Open http://$ip:8765/$pin in any phone browser to add channels, an API key or a VPN config.",
+            16, C.sub,
+        )
+        TvButton("Generate a new PIN", { Repo.resetPin(); pin = Repo.pin })
+        Txt("Recent activity", 20, bold = true, modifier = Modifier.padding(top = 10.dp))
         log.take(8).forEach { Txt(it, 15) }
     }
 }

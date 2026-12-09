@@ -48,7 +48,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.maaz.dramatv.data.Repo
 import com.maaz.dramatv.data.Video
 import com.maaz.dramatv.net.BlockingClient
+import com.maaz.dramatv.net.NowPlaying
 import com.maaz.dramatv.net.QuietChromeClient
+import com.maaz.dramatv.net.Remote
+import com.maaz.dramatv.net.RemoteCmd
 import kotlinx.coroutines.delay
 
 private const val PLAYER_HTML = """<!DOCTYPE html><html><head>
@@ -197,6 +200,27 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
         }
     }
 
+    LaunchedEffect(Unit) {
+        Remote.commands.collect { c ->
+            if (c is RemoteCmd.PlayerCmd) {
+                when (c.cmd) {
+                    "toggle" -> togglePlay()
+                    "seekBack" -> seek(-10)
+                    "seekFwd" -> seek(10)
+                    "next" -> next()
+                    "prev" -> prev()
+                    "skipad" -> skipAd()
+                    "exit" -> onExit()
+                }
+            }
+        }
+    }
+    LaunchedEffect(index, cur, playing) {
+        Remote.now.value = NowPlaying(
+            (if (video.isTeaser) "Teaser: " else "") + video.series + (if (video.episode != null) " - Ep ${video.episode}" else ""),
+            cur, dur, playing,
+        )
+    }
     LaunchedEffect(index) {
         error = null
         cur = 0.0
@@ -224,6 +248,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
     }
     DisposableEffect(Unit) {
         onDispose {
+            Remote.now.value = NowPlaying()
             try {
                 if (!queue[index].isTeaser) Repo.saveProgress(queue[index].id, cur.toLong(), dur.toLong())
                 webView.stopLoading()
