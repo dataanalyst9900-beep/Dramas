@@ -166,6 +166,7 @@ fun App() {
                     onSeries = { push(Screen.Detail(it.key)) },
                     onPlayFrom = { s, i -> playSeries(s, i) },
                     onChannels = { tab(Screen.Channels) },
+                    onPlayVideos = { l, i -> playQueue(l, i) },
                 )
                 is Screen.Dramas -> DramasScreen(series, { push(Screen.Detail(it.key)) }, { tab(Screen.Channels) })
                 is Screen.Channels -> ChannelsScreen(series, videos) { push(Screen.Phone) }
@@ -176,7 +177,11 @@ fun App() {
                 is Screen.Phone -> PhoneScreen()
                 is Screen.Detail -> {
                     val s = series.firstOrNull { it.key == current.key }
-                    if (s != null) DetailScreen(s, chName[s.channelId] ?: "") { ser, i -> playSeries(ser, i) }
+                    if (s != null) DetailScreen(
+                        s, chName[s.channelId] ?: "",
+                        more = series.filter { it.channelId == s.channelId && it.key != s.key }.take(14),
+                        onOpen = { stack[stack.lastIndex] = Screen.Detail(it.key) },
+                    ) { ser, i -> playSeries(ser, i) }
                     else Centered { Txt("This drama is no longer in your library", 20, C.sub) }
                 }
                 is Screen.Player -> {}
@@ -231,43 +236,68 @@ private fun ExitDialog(onStay: () -> Unit, onExit: () -> Unit) {
 @Composable
 private fun TopNav(selected: Screen, cats: List<String>, onSelect: (Screen) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 48.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().padding(horizontal = C.margin, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Txt("My", 26, C.green, true)
-        Txt("TV", 26, C.text, true)
-        Spacer(Modifier.width(28.dp))
-        SearchIcon(selected == Screen.Search) { onSelect(Screen.Search) }
-        Spacer(Modifier.width(12.dp))
-        // tabs scroll sideways when there are many categories; Settings stays pinned at the right
+        Txt("My", 30, C.accent, true)
+        Txt("TV", 30, C.text, true)
+        Spacer(Modifier.width(36.dp))
+        // text tabs with a turquoise underline for the active one; they scroll sideways when there are many categories
         val tabs = listOf<Pair<String, Screen>>("Home" to Screen.Home, "Dramas" to Screen.Dramas)
             .plus(cats.map { it to Screen.Category(it) })
             .plus(listOf("Discover" to Screen.Discover, "Channels" to Screen.Channels))
         androidx.compose.foundation.lazy.LazyRow(
             Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 6.dp),
         ) {
-            items(tabs.size) { i -> Chip(tabs[i].first, selected == tabs[i].second) { onSelect(tabs[i].second) } }
+            items(tabs.size) { i -> NavTab(tabs[i].first, selected == tabs[i].second) { onSelect(tabs[i].second) } }
         }
         Spacer(Modifier.width(8.dp))
-        Chip("Settings", selected == Screen.Settings) { onSelect(Screen.Settings) }
+        NavIcon("search", selected == Screen.Search) { onSelect(Screen.Search) }
+        Spacer(Modifier.width(6.dp))
+        NavIcon("settings", selected == Screen.Settings) { onSelect(Screen.Settings) }
     }
 }
 
-/** Magnifying-glass button next to the logo (drawn, so it doesn't depend on any icon font). */
 @Composable
-private fun SearchIcon(selected: Boolean, onClick: () -> Unit) {
-    Focusable(onClick, Modifier.width(44.dp).height(36.dp), androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) { f ->
-        val tint = if (selected || f) androidx.compose.ui.graphics.Color.White else C.sub
-        Box(Modifier.fillMaxSize().background(if (selected) C.surface2 else C.surface)) {
-            androidx.compose.foundation.Canvas(Modifier.align(Alignment.Center).width(20.dp).height(20.dp)) {
+private fun NavTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    Focusable(onClick, shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) { f ->
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Txt(label, 19, if (selected || f) C.text else C.sub, selected, maxLines = 1)
+            Spacer(Modifier.height(4.dp))
+            Box(Modifier.width(26.dp).height(3.dp).background(if (selected) C.accent else androidx.compose.ui.graphics.Color.Transparent))
+        }
+    }
+}
+
+/** Search / settings icons, drawn here so they don't depend on any icon font. */
+@Composable
+private fun NavIcon(kind: String, selected: Boolean, onClick: () -> Unit) {
+    Focusable(onClick, Modifier.width(48.dp).height(44.dp), androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) { f ->
+        val tint = if (selected || f) C.accent else C.sub
+        Box(Modifier.fillMaxSize()) {
+            androidx.compose.foundation.Canvas(Modifier.align(Alignment.Center).width(24.dp).height(24.dp)) {
                 val w = size.width
-                drawCircle(tint, radius = w * 0.34f, center = androidx.compose.ui.geometry.Offset(w * 0.4f, w * 0.4f),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.1f))
-                drawLine(tint, androidx.compose.ui.geometry.Offset(w * 0.66f, w * 0.66f), androidx.compose.ui.geometry.Offset(w * 0.95f, w * 0.95f),
-                    strokeWidth = w * 0.12f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.1f)
+                if (kind == "search") {
+                    drawCircle(tint, radius = w * 0.32f, center = androidx.compose.ui.geometry.Offset(w * 0.42f, w * 0.42f), style = stroke)
+                    drawLine(tint, androidx.compose.ui.geometry.Offset(w * 0.66f, w * 0.66f), androidx.compose.ui.geometry.Offset(w * 0.93f, w * 0.93f),
+                        strokeWidth = w * 0.12f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                } else {
+                    val c = androidx.compose.ui.geometry.Offset(w / 2, w / 2)
+                    drawCircle(tint, radius = w * 0.2f, center = c, style = stroke)
+                    for (k in 0 until 8) {
+                        val a = Math.toRadians(k * 45.0)
+                        val dx = kotlin.math.cos(a).toFloat()
+                        val dy = kotlin.math.sin(a).toFloat()
+                        drawLine(tint, androidx.compose.ui.geometry.Offset(c.x + dx * w * 0.3f, c.y + dy * w * 0.3f),
+                            androidx.compose.ui.geometry.Offset(c.x + dx * w * 0.44f, c.y + dy * w * 0.44f),
+                            strokeWidth = w * 0.14f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    }
+                }
             }
+            if (selected) Box(Modifier.align(Alignment.BottomCenter).width(22.dp).height(3.dp).background(C.accent))
         }
     }
 }

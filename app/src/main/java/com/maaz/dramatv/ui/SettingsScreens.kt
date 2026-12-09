@@ -50,14 +50,36 @@ fun SettingsScreen(onVpn: () -> Unit, onPhone: () -> Unit) {
     var domText by remember { mutableStateOf(domains) }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 48.dp, vertical = 8.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 56.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Txt("Settings", 28, bold = true)
+        Txt("Settings", 32, bold = true)
+        var tab by remember { mutableStateOf("General") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("General", "Network", "Content", "Phone").forEach { Chip(it, tab == it) { tab = it } }
+        }
 
-        UpdateSection()
+        if (tab == "General") UpdateSection()
 
-        Section("Ad blocker") {
+        if (tab == "General") Section("Library") {
+            Txt(
+                "When a channel uploads a teaser such as \"Episode 13 Teaser\", it is kept out of the episode list and " +
+                    "played automatically right after Episode 12 finishes.",
+                15, C.sub,
+            )
+            TvButton(if (teasersOn) "Play next-episode teasers: ON" else "Play next-episode teasers: OFF", { Repo.setPlayTeasers(!teasersOn) }, primary = teasersOn)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TvButton("Refresh all channels", { Repo.refreshAll() })
+                TvButton("Clear watch history", { Repo.clearHistory() })
+            }
+        }
+
+        if (tab == "Phone") Section("Phone companion") {
+            Txt("Add channels, paste a VPN config or an API key from your phone, and control playback.", 15, C.sub)
+            TvButton("Open phone companion", onPhone, primary = true)
+        }
+
+        if (tab == "Network") Section("Ad blocker") {
             Txt(
                 "Blocks third-party ad networks and trackers for everything this app loads. " +
                     "YouTube's own in-video ads come from the YouTube player itself and are not removed " +
@@ -84,12 +106,12 @@ fun SettingsScreen(onVpn: () -> Unit, onPhone: () -> Unit) {
             )
         }
 
-        Section("VPN") {
+        if (tab == "Network") Section("VPN") {
             Txt("Unblock dramas that are geo-restricted. Status: $vpnState", 15, C.sub)
             TvButton("Open VPN settings", onVpn, primary = true)
         }
 
-        Section("YouTube API key (optional, free)") {
+        if (tab == "Content") Section("YouTube API key (optional, free)") {
             Txt(
                 "Without a key, each channel only shows its latest ~15 uploads. With a free key the app loads " +
                     "the whole back catalogue (every episode). Create one at console.cloud.google.com: " +
@@ -108,18 +130,6 @@ fun SettingsScreen(onVpn: () -> Unit, onPhone: () -> Unit) {
             }
         }
 
-        Section("Library") {
-            Txt(
-                "When a channel uploads a teaser such as \"Episode 13 Teaser\", it is kept out of the episode list and " +
-                    "played automatically right after Episode 12 finishes.",
-                15, C.sub,
-            )
-            TvButton(if (teasersOn) "Play next-episode teasers: ON" else "Play next-episode teasers: OFF", { Repo.setPlayTeasers(!teasersOn) }, primary = teasersOn)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TvButton("Refresh all channels", { Repo.refreshAll() })
-                TvButton("Clear watch history", { Repo.clearHistory() })
-            }
-        }
     }
 }
 
@@ -152,7 +162,7 @@ fun VpnScreen(onPhone: () -> Unit) {
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 48.dp, vertical = 8.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 56.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Txt("VPN", 28, bold = true)
@@ -278,7 +288,7 @@ fun PhoneScreen() {
     val log by Remote.log.collectAsState()
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 48.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 56.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Txt("Phone companion", 28, bold = true)

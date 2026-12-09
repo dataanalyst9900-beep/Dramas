@@ -39,6 +39,7 @@ import com.maaz.dramatv.data.CATEGORIES
 import com.maaz.dramatv.data.Repo
 import com.maaz.dramatv.data.Series
 import com.maaz.dramatv.data.Video
+import com.maaz.dramatv.data.newEpisodes
 import com.maaz.dramatv.data.resumeTarget
 
 // ------------------------------------------------------------------ Dramas (all series)
@@ -65,60 +66,40 @@ fun DramasScreen(series: List<Series>, onSeries: (Series) -> Unit, onChannels: (
         }
         return
     }
-    Row(Modifier.fillMaxSize().padding(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        // channels in a column on the left
-        LazyColumn(
-            Modifier.width(140.dp).fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(bottom = 40.dp),
+    val progress by Repo.progress.collectAsState()
+    val seen by Repo.seen.collectAsState()
+    val cols = gridColumns()
+    Column(Modifier.fillMaxSize().padding(horizontal = C.margin)) {
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Txt("Dramas", 32, bold = true)
+            Txt("${list.size} shows", 17, C.sub, modifier = Modifier.padding(bottom = 4.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        // compact filters: All Dramas + each drama channel, with their real counts
+        androidx.compose.foundation.lazy.LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(vertical = 8.dp),
         ) {
-            item { Txt("Channels", 22, bold = true, modifier = Modifier.padding(bottom = 6.dp)) }
-            item { ChannelRow("All dramas", series.size, channelFilter == null) { channelFilter = null } }
+            item { Chip("All Dramas (${series.size})", channelFilter == null) { channelFilter = null } }
             items(dramaChannels, key = { it.id }) { ch ->
-                ChannelRow(ch.title, series.count { it.channelId == ch.id }, channelFilter == ch.id) { channelFilter = ch.id }
+                Chip("${ch.title} (${series.count { it.channelId == ch.id }})", channelFilter == ch.id) { channelFilter = ch.id }
             }
         }
-        // their dramas, in rows, on the right
-        Column(Modifier.weight(1f).fillMaxHeight()) {
-            Txt(if (channelFilter == null) "All Dramas" else (chName[channelFilter] ?: ""), 28, bold = true)
-            Spacer(Modifier.height(12.dp))
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 40.dp, top = 6.dp),
-            ) {
-                items(list, key = { it.key }) { s ->
-                    Focusable({ onSeries(s) }, Modifier.fillMaxWidth(), RoundedCornerShape(12.dp)) { f ->
-                        Row(
-                            Modifier.fillMaxWidth().background(if (f) C.surface2 else C.surface).padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            Img(s.thumb, Modifier.width(120.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)))
-                            Column(Modifier.weight(1f)) {
-                                Txt(s.title, 22, bold = true, maxLines = 2)
-                                Txt("Latest: Episode ${s.newest.episode}", 16, C.accent, true)
-                                Txt("${s.episodes.size} episodes" + (chName[s.channelId]?.let { "  -  $it" } ?: ""), 14, C.sub)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ChannelRow(name: String, count: Int, selected: Boolean, onClick: () -> Unit) {
-    Focusable(onClick, Modifier.fillMaxWidth(), RoundedCornerShape(10.dp)) { f ->
-        Row(
-            Modifier.fillMaxWidth()
-                .background(if (selected) C.accent else if (f) C.surface2 else C.surface)
-                .padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(cols),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(top = 10.dp, bottom = 40.dp),
         ) {
-            Column(Modifier.weight(1f)) {
-                Txt(name, 15, bold = true)
-                Txt("$count dramas", 12, if (selected) C.text else C.sub)
+            items(list, key = { it.key }) { s ->
+                val n = s.newEpisodes(progress, seen)
+                MediaCard(
+                    s.thumb, s.title,
+                    "Latest: Ep ${s.newest.episode}" + (chName[s.channelId]?.let { "  -  $it" } ?: ""),
+                    { onSeries(s) }, Modifier.fillMaxWidth(),
+                    badge = if (n > 0) (if (n == 1) "NEW EP" else "$n NEW") else null,
+                    corner = "${s.episodes.size} eps",
+                )
             }
         }
     }
@@ -127,7 +108,10 @@ private fun ChannelRow(name: String, count: Int, selected: Boolean, onClick: () 
 // ------------------------------------------------------------------ Series detail
 
 @Composable
-fun DetailScreen(s: Series, channelName: String, onPlay: (Series, Int) -> Unit) {
+fun DetailScreen(
+    s: Series, channelName: String, more: List<Series>, onOpen: (Series) -> Unit,
+    onPlay: (Series, Int) -> Unit,
+) {
     val progress by Repo.progress.collectAsState()
     val favs by Repo.favorites.collectAsState()
     var newestFirst by remember { mutableStateOf(true) }
@@ -136,45 +120,80 @@ fun DetailScreen(s: Series, channelName: String, onPlay: (Series, Int) -> Unit) 
     val inList = s.key in favs
     androidx.compose.runtime.LaunchedEffect(s.key, s.newest.episode) { Repo.markSeen(s.key, s.newest.episode ?: 0) }
     val watchedCount = s.episodes.count { progress[it.id]?.watched == true }
+    val playFr = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(s.key) { try { playFr.requestFocus() } catch (e: Exception) { } }
+    val cw = cardWidth()
+    val heroH = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.42f).dp
 
-    Row(Modifier.fillMaxSize().padding(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-        Column(Modifier.width(220.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Img(s.bigThumb, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)))
-            Txt(s.title, 24, bold = true)
-            Txt("$channelName", 14, C.sub)
-            Txt("${s.episodes.size} episodes  -  $watchedCount watched", 13, C.sub)
-            Spacer(Modifier.height(4.dp))
-            TvButton("Play latest (Ep ${s.newest.episode})", { onPlay(s, s.episodes.size - 1) }, Modifier.fillMaxWidth(), primary = true)
-            if (hasHistory && resumeEp.id != s.newest.id) {
-                TvButton("Resume Ep ${resumeEp.episode}", { onPlay(s, s.episodes.indexOf(resumeEp)) }, Modifier.fillMaxWidth())
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+        item {
+            Box(Modifier.fillMaxWidth().height(heroH)) {
+                Img(s.bigThumb, Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.7f).fillMaxHeight())
+                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(0.3f to C.bg, 0.65f to Color(0x99080D18), 1f to Color.Transparent)))
+                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.65f to Color.Transparent, 1f to C.bg)))
+                Column(
+                    Modifier.align(Alignment.CenterStart).padding(start = C.margin).fillMaxWidth(0.55f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Txt(s.title, 32, bold = true, maxLines = 2)
+                    Txt(channelName, 17, C.accent, true, maxLines = 1)
+                    Txt("${s.episodes.size} episodes  -  $watchedCount watched  -  latest: Episode ${s.newest.episode}", 15, C.sub, maxLines = 1)
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TvButton("Play latest (Ep ${s.newest.episode})", { onPlay(s, s.episodes.size - 1) }, primary = true, focusRequester = playFr)
+                        if (hasHistory && resumeEp.id != s.newest.id) {
+                            TvButton("Resume Ep ${resumeEp.episode}", { onPlay(s, s.episodes.indexOf(resumeEp)) })
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TvButton("From Ep ${s.first.episode}", { onPlay(s, 0) })
+                        TvButton(if (inList) "In My List" else "+ My List", { Repo.toggleFavorite(s.key, s.newest.episode ?: 0) })
+                    }
+                }
             }
-            TvButton("From Ep ${s.first.episode}", { onPlay(s, 0) }, Modifier.fillMaxWidth())
-            TvButton(if (inList) "In My List" else "+ My List", { Repo.toggleFavorite(s.key, s.newest.episode ?: 0) }, Modifier.fillMaxWidth())
-            TvButton(if (newestFirst) "Newest first" else "Oldest first", { newestFirst = !newestFirst }, Modifier.fillMaxWidth())
         }
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(bottom = 40.dp, top = 6.dp),
-            modifier = Modifier.weight(1f),
-        ) {
-            items(eps, key = { it.id }) { v ->
-                val p = progress[v.id]
-                Focusable({ onPlay(s, s.episodes.indexOf(v)) }, Modifier.fillMaxWidth(), RoundedCornerShape(12.dp)) { f ->
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = C.margin, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Txt("Episodes", 24, bold = true)
+                Chip(if (newestFirst) "Newest first" else "Oldest first") { newestFirst = !newestFirst }
+            }
+        }
+        items(eps, key = { it.id }) { v ->
+            val p = progress[v.id]
+            Box(Modifier.padding(horizontal = C.margin, vertical = 5.dp)) {
+                Focusable({ onPlay(s, s.episodes.indexOf(v)) }, Modifier.fillMaxWidth(), RoundedCornerShape(8.dp)) { f ->
                     Row(
                         Modifier.fillMaxWidth().background(if (f) C.surface2 else C.surface).padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Box(Modifier.width(150.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))) {
+                        Box(Modifier.width(170.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp))) {
                             Img(v.thumb, Modifier.fillMaxSize())
-                            if (p != null && p.watched != true) ProgressBar(p.fraction, Modifier.align(Alignment.BottomStart))
+                            if (p != null && !p.watched) ProgressBar(p.fraction, Modifier.align(Alignment.BottomStart))
                         }
                         Column(Modifier.weight(1f)) {
                             Txt("Episode ${v.episode}", 20, bold = true)
-                            Txt(v.title, 13, C.sub, maxLines = 2)
-                            if (p?.watched == true) Txt("WATCHED", 12, C.green, true)
-                            else if (p != null) Txt("Resume at ${(p.pos / 60)} min", 12, C.green, true)
+                            Txt(v.title, 14, C.sub, maxLines = 2)
+                            if (p?.watched == true) Txt("WATCHED", 13, C.accent, true)
+                            else if (p != null) Txt("Resume at ${(p.pos / 60)} min", 13, C.accent, true)
                         }
+                    }
+                }
+            }
+        }
+        if (more.isNotEmpty()) item {
+            Column(Modifier.padding(top = 16.dp)) {
+                Txt("More from $channelName", 22, bold = true, modifier = Modifier.padding(start = C.margin, bottom = 2.dp))
+                androidx.compose.foundation.lazy.LazyRow(
+                    contentPadding = PaddingValues(horizontal = C.margin, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    items(more, key = { "mo" + it.key }) { m ->
+                        MediaCard(m.thumb, m.title, "Ep ${m.newest.episode}", { onOpen(m) }, Modifier.width(cw))
                     }
                 }
             }
@@ -190,7 +209,7 @@ fun RefreshButton(state: String?, onClick: () -> Unit, idle: String = "Refresh",
     val working = state == "running" || state == "queued"
     Focusable(onClick, shape = RoundedCornerShape(8.dp)) { f ->
         Row(
-            Modifier.background(if (working) Color(0xFF14391F) else if (f) C.surface2 else C.surface)
+            Modifier.background(if (working) C.surface2 else if (f) C.surface2 else C.surface)
                 .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -218,7 +237,7 @@ fun ChannelsScreen(series: List<Series>, videos: List<Video>, onPhone: () -> Uni
     val cats = remember(channels) { channels.map { it.category }.distinct().sortedBy { CATEGORIES.indexOf(it) } }
     val anyRunning = info.values.any { it.state == "running" || it.state == "queued" }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 48.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 56.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Txt("Channels", 28, bold = true)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TvField(
@@ -322,24 +341,30 @@ fun CategoryScreen(name: String, onPlay: (List<Video>, Int) -> Unit) {
         videos.filter { it.channelId in ids && (filter == null || it.channelId == filter) }.sortedByDescending { it.published }
     }
     val chName = remember(mine) { mine.associate { it.id to it.title } }
-    Column(Modifier.fillMaxSize().padding(horizontal = 48.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Txt(name, 28, bold = true)
-            Spacer(Modifier.width(16.dp))
-            if (mine.size > 1) {
-                Chip("All", filter == null) { filter = null }
-                mine.forEach { ch -> Chip(ch.title, filter == ch.id) { filter = ch.id } }
-            }
+    val cols = gridColumns()
+    Column(Modifier.fillMaxSize().padding(horizontal = C.margin), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Txt(name, 32, bold = true)
+            Txt("${list.size} videos", 17, C.sub, modifier = Modifier.padding(bottom = 4.dp))
+        }
+        if (mine.size > 1) androidx.compose.foundation.lazy.LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp),
+        ) {
+            item { Chip("All", filter == null) { filter = null } }
+            items(mine, key = { it.id }) { ch -> Chip(ch.title, filter == ch.id) { filter = ch.id } }
         }
         if (list.isEmpty()) Txt("No videos yet. Press Refresh on the channel (Channels tab).", 18, C.sub)
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(180.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            columns = GridCells.Fixed(cols),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
-            contentPadding = PaddingValues(bottom = 40.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp),
         ) {
             items(list, key = { it.id }) { v ->
-                VideoCard(v, chName[v.channelId] ?: "", progress[v.id]?.fraction ?: 0f, { onPlay(list, list.indexOf(v)) }, Modifier.fillMaxWidth())
+                MediaCard(
+                    v.thumb, v.title, chName[v.channelId] ?: "", { onPlay(list, list.indexOf(v)) }, Modifier.fillMaxWidth(),
+                    frac = progress[v.id]?.fraction ?: 0f,
+                )
             }
         }
     }
@@ -381,7 +406,7 @@ fun SearchScreen(series: List<Series>, videos: List<Video>, onSeries: (Series) -
             webErr = "YouTube search failed: ${e.message ?: "no connection"}"
         } finally { webBusy = false }
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 48.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 56.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         TvField(
             value = q,
             onValueChange = { q = it },
@@ -390,21 +415,21 @@ fun SearchScreen(series: List<Series>, videos: List<Video>, onSeries: (Series) -
             autoEdit = true,
         )
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(180.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            columns = GridCells.Fixed(gridColumns()),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             contentPadding = PaddingValues(bottom = 40.dp),
         ) {
             if (hitSeries.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) { Txt("In your library - dramas", 18, bold = true) }
                 items(hitSeries, key = { "s" + it.key }) { s ->
-                    SeriesCard(s, "${s.episodes.size} episodes", { onSeries(s) }, Modifier.fillMaxWidth())
+                    MediaCard(s.thumb, s.title, "${s.episodes.size} episodes", { onSeries(s) }, Modifier.fillMaxWidth())
                 }
             }
             if (hitVideos.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) { Txt("In your library - videos", 18, bold = true) }
                 items(hitVideos, key = { "v" + it.id }) { v ->
-                    VideoCard(v, v.title, 0f, { onVideo(v) }, Modifier.fillMaxWidth())
+                    MediaCard(v.thumb, if (v.isEpisode || v.isTeaser) v.series else v.title, if (v.episode != null) "Episode ${v.episode}" else "", { onVideo(v) }, Modifier.fillMaxWidth())
                 }
             }
             if (query.length >= 3) {
@@ -418,7 +443,7 @@ fun SearchScreen(series: List<Series>, videos: List<Video>, onSeries: (Series) -
                 }
                 if (webErr.isNotBlank()) item(span = { GridItemSpan(maxLineSpan) }) { Txt(webErr, 15, C.sub) }
                 items(web, key = { "w" + it.id }) { v ->
-                    VideoCard(v, v.series, 0f, { onVideo(v) }, Modifier.fillMaxWidth())
+                    MediaCard(v.thumb, v.title, v.series, { onVideo(v) }, Modifier.fillMaxWidth())
                 }
             }
         }

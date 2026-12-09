@@ -28,7 +28,7 @@ fun UpdateBanner() {
     LaunchedEffect(Unit) { Updater.check(ctx) }
     val i = info ?: return
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 48.dp).background(C.surface, RoundedCornerShape(12.dp)).padding(14.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 56.dp).background(C.surface, RoundedCornerShape(12.dp)).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {

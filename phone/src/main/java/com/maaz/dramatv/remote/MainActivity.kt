@@ -68,6 +68,13 @@ import org.json.JSONObject
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // talk to the TV over Wi-Fi even if mobile data is also on (otherwise Android may send LAN requests nowhere)
+        try {
+            val cm = getSystemService(android.net.ConnectivityManager::class.java)
+            cm.allNetworks.firstOrNull {
+                cm.getNetworkCapabilities(it)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+            }?.let { cm.bindProcessToNetwork(it) }
+        } catch (e: Exception) { }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFE11D48), background = Color(0xFF0B0B10), surface = Color(0xFF0B0B10))) {
                 Surface(Modifier.fillMaxSize()) { RemoteApp() }

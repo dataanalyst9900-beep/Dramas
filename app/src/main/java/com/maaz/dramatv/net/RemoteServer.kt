@@ -71,9 +71,11 @@ object RemoteHost {
     }
 
     fun localIp(): String? = try {
+        // the real Wi-Fi / Ethernet address, never the VPN tunnel's (tun/wg interfaces also have 10.x addresses)
         NetworkInterface.getNetworkInterfaces().toList()
+            .filter { it.isUp && !it.isLoopback && !it.isVirtual && Regex("^(wlan|eth|en|ap)\\d*").containsMatchIn(it.name) }
             .flatMap { it.inetAddresses.toList() }
-            .firstOrNull { !it.isLoopbackAddress && it is Inet4Address && it.isSiteLocalAddress }
+            .firstOrNull { it is Inet4Address && it.isSiteLocalAddress }
             ?.hostAddress
     } catch (e: Exception) {
         null

@@ -109,7 +109,16 @@ object VpnManager {
     fun endpoint(conf: String): String? =
         Regex("(?im)^\\s*Endpoint\\s*=\\s*(.+)$").find(conf)?.groupValues?.get(1)?.trim()
 
-    private fun withPerApp(conf: String, pkg: String): String {
+    /** Everything except the home network (192.168/16, 172.16/12, 10/8 apart from the VPN's own 10.2/16), so the phone companion keeps working with the VPN on. */
+    private const val INTERNET_NOT_LAN = "0.0.0.0/5, 8.0.0.0/7, 10.2.0.0/16, 11.0.0.0/8, 12.0.0.0/6, 16.0.0.0/4, 32.0.0.0/3, 64.0.0.0/2, 128.0.0.0/3, 160.0.0.0/5, 168.0.0.0/6, 172.0.0.0/12, 172.32.0.0/11, 172.64.0.0/10, 172.128.0.0/9, 173.0.0.0/8, 174.0.0.0/7, 176.0.0.0/4, 192.0.0.0/9, 192.128.0.0/11, 192.160.0.0/13, 192.169.0.0/16, 192.170.0.0/15, 192.172.0.0/14, 192.176.0.0/12, 192.192.0.0/10, 193.0.0.0/8, 194.0.0.0/7, 196.0.0.0/6, 200.0.0.0/5, 208.0.0.0/4, 224.0.0.0/3"
+
+    private fun keepLan(conf: String): String =
+        Regex("(?im)^(\\s*AllowedIPs\\s*=.*)$").replace(conf) { m ->
+            if (m.value.contains("0.0.0.0/0")) m.value.replace("0.0.0.0/0", INTERNET_NOT_LAN) else m.value
+        }
+
+    private fun withPerApp(conf0: String, pkg: String): String {
+        val conf = keepLan(conf0)
         if (Regex("(?im)^\\s*IncludedApplications\\s*=").containsMatchIn(conf)) return conf
         return conf.replaceFirst(Regex("(?im)^\\s*\\[Interface\\]\\s*$"), "[Interface]\nIncludedApplications = $pkg")
     }

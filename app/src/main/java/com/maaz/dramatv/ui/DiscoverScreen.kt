@@ -45,7 +45,7 @@ fun DiscoverScreen() {
     }
     val missing = recs.filter { mine(it) == null }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 48.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 56.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Txt("Discover", 28, bold = true)
         Txt(
             "Top 10 well-known official channels per category. Each one is checked when you add it: the name must match and YouTube must " +

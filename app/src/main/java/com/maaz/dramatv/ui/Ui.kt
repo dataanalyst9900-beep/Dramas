@@ -52,13 +52,15 @@ import com.maaz.dramatv.data.Series
 import com.maaz.dramatv.data.Video
 
 object C {
-    val bg = Color(0xFF0B0B10)
-    val surface = Color(0xFF17171F)
-    val surface2 = Color(0xFF2A2A3A)
-    val accent = Color(0xFFE11D48)
-    val text = Color(0xFFF2F2F7)
-    val sub = Color(0xFF9A9AB0)
-    val green = Color(0xFF22C55E)
+    val bg = Color(0xFF080D18)
+    val surface = Color(0xFF111C2D)
+    val surface2 = Color(0xFF192A40)
+    val accent = Color(0xFF16D6D0)      // turquoise: active tab, focus, progress, main actions
+    val text = Color(0xFFFFFFFF)
+    val sub = Color(0xFF9BAABD)
+    val green = accent                  // older name for the same accent
+    val onAccent = Color(0xFF04211F)
+    val margin = 56.dp
 }
 
 @Composable
@@ -66,6 +68,7 @@ fun AppTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = C.accent,
+            onPrimary = C.onAccent,
             background = C.bg,
             surface = C.surface,
             onSurface = C.text,
@@ -95,7 +98,7 @@ fun Txt(
     )
 }
 
-/** Anything D-pad focusable: scales up and gets a white ring while focused. */
+/** Anything D-pad focusable: scales up slightly and gets a turquoise ring while focused. */
 @Composable
 fun Focusable(
     onClick: () -> Unit,
@@ -105,7 +108,7 @@ fun Focusable(
     content: @Composable BoxScope.(Boolean) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) 1.06f else 1f, label = "scale")
+    val scale by animateFloatAsState(if (focused) 1.05f else 1f, androidx.compose.animation.core.tween(120), label = "scale")
     val fr = focusRequester ?: remember { FocusRequester() }
     Box(
         modifier
@@ -113,7 +116,7 @@ fun Focusable(
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .focusRequester(fr)
             .onFocusChanged { focused = it.isFocused }
-            .then(if (focused) Modifier.border(BorderStroke(3.dp, Color.White), shape) else Modifier)
+            .then(if (focused) Modifier.border(BorderStroke(3.dp, C.accent), shape) else Modifier)
             .clip(shape)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) {
@@ -133,23 +136,23 @@ fun TvButton(
     Focusable(onClick, modifier, RoundedCornerShape(8.dp), focusRequester) { f ->
         Box(
             Modifier
-                .background(tint ?: if (primary) C.accent else if (f) C.surface2 else C.surface)
+                .background(tint ?: if (primary) C.accent else C.surface2)
                 .padding(horizontal = 22.dp, vertical = 12.dp)
         ) {
-            Txt(label, 17, if (tint != null) Color.Black else C.text, true)
+            Txt(label, 17, if (tint != null || primary) C.onAccent else C.text, true, maxLines = 1)
         }
     }
 }
 
 @Composable
 fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Focusable(onClick, shape = RoundedCornerShape(50)) { f ->
+    Focusable(onClick, shape = RoundedCornerShape(8.dp)) { f ->
         Box(
             Modifier
-                .background(if (selected) C.green else if (f) C.surface2 else C.surface)
-                .padding(horizontal = 18.dp, vertical = 8.dp)
+                .background(if (selected) C.accent else C.surface2)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            Txt(label, 16, if (selected) Color.Black else C.text, selected, maxLines = 1)
+            Txt(label, 16, if (selected) C.onAccent else C.text, selected, maxLines = 1)
         }
     }
 }
@@ -166,7 +169,7 @@ fun Img(url: String?, modifier: Modifier = Modifier) {
 
 @Composable
 fun ProgressBar(fraction: Float, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(6.dp).background(Color(0x55FFFFFF), RoundedCornerShape(3.dp))) {
+    Box(modifier.fillMaxWidth().height(5.dp).background(Color(0x66FFFFFF))) {
         Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().background(C.green))
     }
 }
@@ -187,7 +190,7 @@ fun VideoCard(v: Video, subtitle: String, frac: Float, onClick: () -> Unit, modi
         }
         Spacer(Modifier.height(8.dp))
         Txt(if (v.isEpisode || v.isTeaser) v.series else v.title, 16, bold = true, maxLines = 1)
-        Txt(subtitle, 13, C.sub, maxLines = 1)
+        Txt(subtitle, 14, C.sub, maxLines = 1)
     }
 }
 
@@ -200,39 +203,85 @@ fun SeriesCard(s: Series, subtitle: String, onClick: () -> Unit, modifier: Modif
                 Modifier.align(Alignment.BottomStart).fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDD000000))))
                     .padding(horizontal = 10.dp, vertical = 8.dp)
-            ) { Txt("${s.episodes.size} episodes", 11, bold = true) }
+            ) { Txt("${s.episodes.size} episodes", 13, bold = true) }
             if (badge != null) {
                 Box(
                     Modifier.align(Alignment.TopStart).padding(8.dp)
-                        .background(C.green, RoundedCornerShape(5.dp)).padding(horizontal = 9.dp, vertical = 4.dp)
-                ) { Txt(badge, 12, Color.Black, true) }
+                        .background(C.accent, RoundedCornerShape(4.dp)).padding(horizontal = 9.dp, vertical = 4.dp)
+                ) { Txt(badge, 13, C.onAccent, true) }
             }
         }
         Spacer(Modifier.height(8.dp))
-        Txt(s.title, 14, bold = true, maxLines = 1)
-        Txt(subtitle, 12, C.sub, maxLines = 1)
+        Txt(s.title, 16, bold = true, maxLines = 1)
+        Txt(subtitle, 14, C.sub, maxLines = 1)
     }
 }
 
 @Composable
 fun Rail(title: String, content: LazyListScope.() -> Unit) {
     Column(Modifier.padding(top = 10.dp)) {
-        Txt(title, 19, bold = true, modifier = Modifier.padding(start = 48.dp, bottom = 6.dp))
+        Txt(title, 22, bold = true, modifier = Modifier.padding(start = C.margin, bottom = 6.dp))
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 48.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = C.margin, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             content = content,
         )
     }
 }
 
+/** Card width so that about five cards and a peek of the sixth fit on any screen (720p, 1080p, 4K). */
+@Composable
+fun cardWidth(): androidx.compose.ui.unit.Dp {
+    val w = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    return ((w - 2 * C.margin.value) / 5.4f).dp
+}
+
+/** Number of grid columns: 5 on a typical 1080p TV, 4 on small screens, 6 on large ones. */
+@Composable
+fun gridColumns(): Int {
+    val w = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    return (w / 175).coerceIn(4, 6)
+}
+
+/** The one card used in every row and grid: 16:9 artwork, optional badge / progress, title and a line of info. */
+@Composable
+fun MediaCard(
+    img: String?,
+    title: String,
+    info: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    badge: String? = null,
+    corner: String? = null,
+    frac: Float = 0f,
+    infoColor: Color = C.sub,
+) {
+    Column(modifier) {
+        Focusable(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 9f), RoundedCornerShape(8.dp)) {
+            Img(img, Modifier.fillMaxSize())
+            if (corner != null) Box(
+                Modifier.align(Alignment.BottomEnd).padding(6.dp)
+                    .background(Color(0xCC000000), RoundedCornerShape(4.dp)).padding(horizontal = 7.dp, vertical = 2.dp)
+            ) { Txt(corner, 13, bold = true) }
+            if (badge != null) Box(
+                Modifier.align(Alignment.TopStart).padding(6.dp)
+                    .background(C.accent, RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 3.dp)
+            ) { Txt(badge, 13, C.onAccent, true) }
+            if (frac > 0f) ProgressBar(frac, Modifier.align(Alignment.BottomStart))
+        }
+        Spacer(Modifier.height(8.dp))
+        Txt(title, 16, bold = true, maxLines = 1)
+        Txt(info, 14, infoColor, maxLines = 1)
+    }
+}
+
 @Composable
 fun Section(title: String, content: @Composable () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().background(C.surface, RoundedCornerShape(12.dp)).padding(18.dp),
+        Modifier.fillMaxWidth().background(C.surface, RoundedCornerShape(10.dp)).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Txt(title, 20, bold = true)
+        Txt(title, 22, bold = true)
         content()
     }
 }

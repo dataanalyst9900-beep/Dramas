@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,43 +33,51 @@ import com.maaz.dramatv.data.Repo
 import com.maaz.dramatv.data.Series
 import com.maaz.dramatv.data.Video
 import com.maaz.dramatv.data.resumeTarget
+import com.maaz.dramatv.data.dramaSeries
 
 private class ResumeItem(val series: Series, val ep: Video, val prog: Progress?, val index: Int, val at: Long)
 
-private val CARD_W = 144.dp
-
-/** Compact rail so Latest updates, Continue Watching and My List all fit on one TV screen without scrolling. */
 @Composable
-private fun MiniRail(title: String, content: LazyListScope.() -> Unit) {
-    Column(Modifier.padding(top = 4.dp)) {
-        Txt(title, 16, bold = true, modifier = Modifier.padding(start = 48.dp, bottom = 2.dp))
+private fun HomeRail(title: String, content: LazyListScope.() -> Unit) {
+    Column(Modifier.padding(top = 8.dp)) {
+        Txt(title, 22, bold = true, modifier = Modifier.padding(start = C.margin, bottom = 2.dp))
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 48.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(horizontal = C.margin, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             content = content,
         )
     }
 }
 
+/** Big featured banner: artwork fading into the background, title, what it is, and Play / More info. */
 @Composable
-private fun MiniCard(s: Series, badge: String?, onClick: () -> Unit) {
-    Column(Modifier.width(CARD_W)) {
-        Focusable(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 9f), RoundedCornerShape(8.dp)) {
-            Img(s.thumb, Modifier.fillMaxSize())
-            Box(
-                Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDD000000))))
-                    .padding(horizontal = 8.dp, vertical = 5.dp)
-            ) { Txt("Ep ${s.newest.episode}", 11, bold = true) }
-            if (badge != null) {
-                Box(
-                    Modifier.align(Alignment.TopStart).padding(6.dp)
-                        .background(C.green, RoundedCornerShape(4.dp)).padding(horizontal = 7.dp, vertical = 2.dp)
-                ) { Txt(badge, 10, Color.Black, true) }
+private fun Hero(
+    img: String?, tag: String, title: String, meta: String,
+    playLabel: String, onPlay: () -> Unit, onInfo: () -> Unit,
+) {
+    val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(Unit) { try { fr.requestFocus() } catch (e: Exception) { } }
+    val h = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.45f).dp
+    Box(Modifier.fillMaxWidth().height(h)) {
+        Img(img, Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.72f).fillMaxHeight())
+        // fade the artwork into the page on the left and at the bottom so the text is readable
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0.28f to C.bg, 0.62f to Color(0x99080D18), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to C.bg)))
+        Column(
+            Modifier.align(Alignment.CenterStart).padding(start = C.margin).fillMaxWidth(0.5f),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(Modifier.background(C.accent, RoundedCornerShape(4.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                Txt(tag, 13, C.onAccent, true)
+            }
+            Txt(title, 32, bold = true, maxLines = 2)
+            Txt(meta, 17, C.sub, maxLines = 1)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TvButton(playLabel, onPlay, primary = true, focusRequester = fr)
+                TvButton("More info", onInfo)
             }
         }
-        Spacer(Modifier.height(4.dp))
-        Txt(s.title, 13, bold = true, maxLines = 1)
     }
 }
 
@@ -78,20 +87,33 @@ fun HomeScreen(
     onSeries: (Series) -> Unit,
     onPlayFrom: (Series, Int) -> Unit,
     onChannels: () -> Unit,
+    onPlayVideos: (List<Video>, Int) -> Unit,
 ) {
     val progress by Repo.progress.collectAsState()
     val favs by Repo.favorites.collectAsState()
     val seen by Repo.seen.collectAsState()
     val channels by Repo.channels.collectAsState()
+    val videos by Repo.videos.collectAsState()
+    val cw = cardWidth()
+    val chName = remember(channels) { channels.associate { it.id to it.title } }
 
-    if (series.isEmpty()) {
+    // other categories (vloggers, music, news...) as plain video rows
+    val catRows = remember(channels, videos) {
+        channels.map { it.category }.filter { it != "Dramas" }.distinct().mapNotNull { cat ->
+            val ids = channels.filter { it.category == cat }.map { it.id }.toSet()
+            val l = videos.asSequence().filter { it.channelId in ids }.sortedByDescending { it.published }.take(15).toList()
+            if (l.isEmpty()) null else cat to l
+        }
+    }
+
+    if (series.isEmpty() && catRows.isEmpty()) {
         Centered {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Txt("Welcome to MyTV", 34, bold = true)
+                Txt("Welcome to MyTV", 36, bold = true)
                 Txt(
                     if (channels.isEmpty()) "Add a YouTube channel (dramas, news, shows...) from Discover or Channels and it will be organised here."
                     else "No full episodes found yet. Open Channels and press Refresh.",
-                    18, C.sub,
+                    19, C.sub,
                 )
                 TvButton("Open Channels", onChannels, primary = true)
             }
@@ -99,7 +121,7 @@ fun HomeScreen(
         return
     }
 
-    // Netflix-style "continue watching": the drama's next thing to watch, with how far you got
+    // "continue watching": the drama's next thing to watch, with how far you got
     val resume = remember(series, progress) {
         series.mapNotNull { s ->
             val touched = s.episodes.mapNotNull { progress[it.id] }
@@ -129,47 +151,73 @@ fun HomeScreen(
             else -> "$n NEW EPS"
         }
     }
-
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
-        // newest uploads of the dramas you follow first (with nothing followed yet: the newest uploads overall)
-        val latest = remember(followed, series, progress, seen) {
-            if (followed.isNotEmpty()) followed.sortedWith(compareByDescending<Series> { newCount(it) > 0 }.thenByDescending { it.latestPublished })
-            else series
-        }
-        MiniRail(if (followed.isNotEmpty()) "Latest updates" else "Latest uploads") {
-            items(latest.take(20), key = { "l" + it.key }) { s -> MiniCard(s, badge(s)) { onSeries(s) } }
-        }
-        if (resume.isNotEmpty()) MiniRail("Continue Watching") {
-            items(resume, key = { "r" + it.series.key }) { r -> ResumeCard(r) { onPlayFrom(r.series, r.index) } }
-        }
-        if (myList.isNotEmpty()) MiniRail("My List") {
-            items(myList, key = { "m" + it.key }) { s -> MiniCard(s, badge(s)) { onSeries(s) } }
-        }
+    // newest uploads of the dramas you follow first (with nothing followed yet: the newest uploads overall)
+    val latest = remember(followed, series, progress, seen) {
+        if (followed.isNotEmpty()) followed.sortedWith(compareByDescending<Series> { newCount(it) > 0 }.thenByDescending { it.latestPublished })
+        else series
     }
-}
+    val more = remember(series, latest) { val l = latest.map { it.key }.toSet(); series.filter { it.key !in l }.take(20) }
 
-/** Episode thumbnail with a green bar showing how much you watched, plus "x min left" or "Up next". */
-@Composable
-private fun ResumeCard(r: ResumeItem, onClick: () -> Unit) {
-    val p = r.prog
-    Column(Modifier.width(CARD_W)) {
-        Focusable(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 9f), RoundedCornerShape(8.dp)) {
-            Img(r.ep.thumb, Modifier.fillMaxSize())
-            Box(
-                Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDD000000))))
-                    .padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 8.dp)
-            ) { Txt("Ep ${r.ep.episode}", 11, bold = true) }
-            Box(
-                Modifier.align(Alignment.Center).background(Color(0x99000000), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 5.dp)
-            ) { Txt("RESUME", 10, Color.White, true) }
-            if (p != null) ProgressBar(p.fraction, Modifier.align(Alignment.BottomStart))
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        // featured: what you were watching, else the newest drama (real artwork and data only)
+        val r0 = resume.firstOrNull()
+        val s0 = latest.firstOrNull()
+        if (r0 != null) {
+            val left = r0.prog?.let { ((it.dur - it.pos) / 60).coerceAtLeast(1) }
+            Hero(
+                r0.ep.bigThumb, "CONTINUE WATCHING", r0.series.title,
+                "Episode ${r0.ep.episode}" + (left?.let { "  -  $it min left" } ?: "") + (chName[r0.series.channelId]?.let { "  -  $it" } ?: ""),
+                if (r0.prog != null) "Resume" else "Play",
+                { onPlayFrom(r0.series, r0.index) }, { onSeries(r0.series) },
+            )
+        } else if (s0 != null) {
+            Hero(
+                s0.bigThumb, if (badge(s0) != null) "NEW EPISODE" else "LATEST", s0.title,
+                "Episode ${s0.newest.episode}" + (chName[s0.channelId]?.let { "  -  $it" } ?: "") + "  -  ${s0.episodes.size} episodes",
+                "Play latest", { onPlayFrom(s0, s0.episodes.size - 1) }, { onSeries(s0) },
+            )
+        } else {
+            Spacer(Modifier.height(8.dp))
         }
-        Spacer(Modifier.height(4.dp))
-        Txt(r.series.title, 13, bold = true, maxLines = 1)
-        Txt(
-            if (p != null) "${((p.dur - p.pos) / 60).coerceAtLeast(1)} min left" else "Up next",
-            11, C.green, true, maxLines = 1,
-        )
+        if (resume.isNotEmpty()) HomeRail("Continue Watching") {
+            items(resume, key = { "r" + it.series.key }) { r ->
+                val p = r.prog
+                MediaCard(
+                    r.ep.thumb, r.series.title,
+                    if (p != null) "Ep ${r.ep.episode}  -  ${((p.dur - p.pos) / 60).coerceAtLeast(1)} min left" else "Up next: Ep ${r.ep.episode}",
+                    { onPlayFrom(r.series, r.index) }, Modifier.width(cw), frac = p?.fraction ?: 0f, infoColor = C.accent,
+                )
+            }
+        }
+        if (series.isNotEmpty()) HomeRail(if (followed.isNotEmpty()) "Latest Episodes" else "Latest Uploads") {
+            items(latest.take(20), key = { "l" + it.key }) { s ->
+                MediaCard(
+                    s.thumb, s.title, "Ep ${s.newest.episode}" + (chName[s.channelId]?.let { "  -  $it" } ?: ""),
+                    { onSeries(s) }, Modifier.width(cw), badge = badge(s),
+                )
+            }
+        }
+        if (myList.isNotEmpty()) HomeRail("My List") {
+            items(myList, key = { "m" + it.key }) { s ->
+                MediaCard(s.thumb, s.title, "Ep ${s.newest.episode}", { onSeries(s) }, Modifier.width(cw), badge = badge(s))
+            }
+        }
+        if (more.isNotEmpty()) HomeRail("More Dramas") {
+            items(more, key = { "d" + it.key }) { s ->
+                MediaCard(s.thumb, s.title, "${s.episodes.size} episodes", { onSeries(s) }, Modifier.width(cw))
+            }
+        }
+        catRows.forEach { (cat, l) ->
+            HomeRail(cat) {
+                items(l.size, key = { "c$cat" + l[it].id }) { i ->
+                    val v = l[i]
+                    MediaCard(
+                        v.thumb, v.title, chName[v.channelId] ?: "",
+                        { onPlayVideos(l, i) }, Modifier.width(cw),
+                        frac = progress[v.id]?.fraction ?: 0f,
+                    )
+                }
+            }
+        }
     }
 }

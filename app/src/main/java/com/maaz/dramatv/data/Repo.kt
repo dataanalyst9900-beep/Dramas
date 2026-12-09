@@ -70,7 +70,7 @@ object Repo {
         apiKey.value = prefs.getString("apiKey", "") ?: ""
         adBlock.value = prefs.getBoolean("adBlock", true)
         customDomains.value = prefs.getString("domains", "") ?: ""
-        vpnConfig.value = prefs.getString("vpnConf", "") ?: ""
+        vpnConfig.value = (prefs.getString("vpnConf", "") ?: "").ifBlank { DefaultVpn.CONF }
         vpnPerApp.value = prefs.getBoolean("vpnPerApp", true)
         playTeasers.value = prefs.getBoolean("teasers", true)
         autoSort.value = prefs.getBoolean("autoSort", false)
@@ -113,6 +113,11 @@ object Repo {
                 )
             }
         } catch (e: Exception) { }
+        if (!prefs.getBoolean("aryVpnSet", false)) {
+            channels.value = channels.value.map { if (DefaultVpn.isAry(it.title)) it.copy(useVpn = true) else it }
+            prefs.edit().putBoolean("aryVpnSet", true).apply()
+            saveChannels()
+        }
         try {
             val o = JSONObject(file("progress.json").takeIf { it.exists() }?.readText() ?: "{}")
             val m = HashMap<String, Progress>()
@@ -224,7 +229,8 @@ object Repo {
         finishAdd(ch, category, "")
     }
 
-    private fun finishAdd(ch: Channel, category: String, how: String): String {
+    private fun finishAdd(ch0: Channel, category: String, how: String): String {
+        val ch = if (DefaultVpn.isAry(ch0.title)) ch0.copy(useVpn = true) else ch0
         if (channels.value.any { it.id == ch.id }) return "\"${ch.title}\" is already added"
         channels.value = channels.value + ch
         saveChannels()

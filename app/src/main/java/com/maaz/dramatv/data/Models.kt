@@ -119,3 +119,10 @@ fun dramaSeries(channels: List<Channel>, videos: List<Video>): List<Series> {
     val ids = channels.filter { it.category == "Dramas" }.map { it.id }.toSet()
     return buildSeries(videos.filter { it.channelId in ids })
 }
+
+/** Episodes released after the last one watched (or after the drama was added to My List); 0 when it isn't followed. */
+fun Series.newEpisodes(progress: Map<String, Progress>, seen: Map<String, Int>): Int {
+    val lastWatched = episodes.filter { progress[it.id] != null }.maxOfOrNull { it.episode ?: 0 }
+    val base = lastWatched ?: seen[key] ?: return 0
+    return episodes.count { (it.episode ?: 0) > base }
+}
