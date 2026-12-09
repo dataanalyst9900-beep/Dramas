@@ -7,7 +7,7 @@ Needs the environment variable YT_API_KEY (a YouTube Data API v3 key that is NOT
 Output format per video is the same as the app's videos.json:
   i=id c=channel t=title p=published(ms) d=duration(s) s=series k=series-key e=episode f=flags(1 episode, 2 teaser)
 """
-import json, os, re, sys, time, urllib.parse, urllib.request
+import json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 from episode_parser import parse
 
 KEY = os.environ.get("YT_API_KEY", "").strip()
@@ -22,11 +22,23 @@ MAX_OTHER = 100           # newest uploads kept per non-drama channel
 def api(path, **params):
     params["key"] = KEY
     url = "https://www.googleapis.com/youtube/v3/" + path + "?" + urllib.parse.urlencode(params)
+    # the same headers the app sends, so a key restricted to "Android apps" in Google Cloud is accepted too
+    req = urllib.request.Request(url, headers={
+        "X-Android-Package": "com.maaz.mytv",
+        "X-Android-Cert": "E97931EC8429C9FDF6495E19A9567C50BD31C103",
+    })
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(url, timeout=30) as r:
+            with urllib.request.urlopen(req, timeout=30) as r:
                 return json.load(r)
-        except Exception as e:  # noqa
+        except urllib.error.HTTPError as e:
+            body = e.read().decode("utf-8", "replace")[:400]
+            if e.code in (400, 401, 403, 404):   # won't get better by retrying: show Google's reason
+                raise RuntimeError(f"HTTP {e.code} from {path}: {body}")
+            if attempt == 2:
+                raise RuntimeError(f"HTTP {e.code} from {path}: {body}")
+            time.sleep(2 + attempt * 3)
+        except Exception:
             if attempt == 2:
                 raise
             time.sleep(2 + attempt * 3)
@@ -115,6 +127,13 @@ def details(ids):
 def main():
     if not KEY:
         sys.exit("YT_API_KEY is not set")
+    try:
+        api("channels", part="id", id="UC4JCksJF76g_MdzPVBJoC3Q")
+    except Exception as ex:
+        sys.exit(f"The YouTube API key was rejected: {ex}\n"
+                 "Check: (1) 'YouTube Data API v3' is enabled for the key's project, "
+                 "(2) the key has no restriction other than 'Android apps' (package com.maaz.mytv, SHA-1 E9:79:31:EC:...) or API restriction to YouTube Data API v3, "
+                 "(3) the secret was pasted without spaces.")
     cfg = json.load(open(os.path.join(HERE, "channels.json"), encoding="utf-8"))["channels"]
     prev = load_prev()
     prev_ids = {c["name"]: c["id"] for c in prev.get("channels", []) if "name" in c}
