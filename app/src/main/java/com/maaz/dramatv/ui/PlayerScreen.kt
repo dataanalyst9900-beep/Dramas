@@ -15,6 +15,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -223,6 +225,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
     var webMode by remember { mutableStateOf(false) }
     var nativeMode by remember { mutableStateOf(true) }   // built-in ExoPlayer first, web players only as fallback
     var loading by remember { mutableStateOf(true) }
+    var buffering by remember { mutableStateOf(false) }
     var aspect by remember { mutableStateOf(16f / 9f) }
     val exo = remember {
         ExoPlayer.Builder(ctx).build().also { it.playWhenReady = true }
@@ -373,6 +376,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
     DisposableEffect(exo) {
         val l = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
+                buffering = state == Player.STATE_BUFFERING
                 if (state == Player.STATE_ENDED && nativeMode) {
                     if (!queue[index].isTeaser) Repo.saveProgress(queue[index].id, dur.toLong(), dur.toLong())
                     if (index + 1 < queue.size) index += 1 else { playing = false; overlay = true }
@@ -487,11 +491,16 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
     ) {
         if (nativeMode) {
             AndroidView(factory = { surface }, modifier = Modifier.align(Alignment.Center).fillMaxWidth().aspectRatio(aspect))
-            if (loading) {
-                Box(Modifier.align(Alignment.Center)) { Txt("Loading video...", 24, C.sub, true) }
+            if (loading) LoadingOverlay(video, "Preparing stream...")
+            else if (buffering) {
+                CircularProgressIndicator(
+                    color = C.green, trackColor = Color(0x33FFFFFF), strokeWidth = 5.dp,
+                    modifier = Modifier.align(Alignment.Center).size(64.dp),
+                )
             }
         } else {
             AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
+            if (cur <= 0.0 && error == null) LoadingOverlay(video, if (webMode) "Opening YouTube player..." else "Starting player...")
         }
 
         if (flash.isNotEmpty()) {
@@ -613,6 +622,19 @@ private fun RoundBtn(kind: String, dia: Int, onClick: () -> Unit, focusRequester
                 }
                 if (seekIcon) Txt("10s", 11, ink, true)
             }
+        }
+    }
+}
+
+@Composable
+private fun LoadingOverlay(v: Video, text: String) {
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Img(v.bigThumb, Modifier.fillMaxSize().alpha(0.28f))
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            CircularProgressIndicator(color = C.green, trackColor = Color(0x33FFFFFF), strokeWidth = 6.dp, modifier = Modifier.size(72.dp))
+            Txt(if (v.isEpisode || v.isTeaser) v.series else v.title, 28, bold = true, maxLines = 1)
+            if (v.episode != null) Txt(if (v.isTeaser) "Teaser - Episode ${v.episode}" else "Episode ${v.episode}", 18, C.sub)
+            Txt(text, 15, C.sub)
         }
     }
 }

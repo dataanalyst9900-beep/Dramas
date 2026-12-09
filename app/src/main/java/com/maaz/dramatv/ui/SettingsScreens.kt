@@ -67,13 +67,14 @@ fun SettingsScreen(onVpn: () -> Unit, onPhone: () -> Unit) {
                 TvButton(if (adOn) "Ad blocker: ON" else "Ad blocker: OFF", { Repo.setAdBlock(!adOn) }, primary = adOn)
                 Txt("$blocked requests blocked this session", 15, C.sub)
             }
-            OutlinedTextField(
+            TvField(
                 value = domText,
                 onValueChange = { domText = it },
+                singleLine = false,
                 minLines = 2,
-                placeholder = { Txt("Extra domains to block, one per line", 15, C.sub) },
+                placeholder = "Extra domains to block, one per line",
                 modifier = Modifier.fillMaxWidth(),
-            )
+                )
             TvButton("Save block list", { Repo.setCustomDomains(domText) })
             Txt(
                 "Optional, whole-TV blocking: in Android TV Settings > Network > Private DNS, enter dns.adguard-dns.com " +
@@ -94,13 +95,12 @@ fun SettingsScreen(onVpn: () -> Unit, onPhone: () -> Unit) {
                     "enable \"YouTube Data API v3\" and create an API key.",
                 15, C.sub,
             )
-            OutlinedTextField(
+            TvField(
                 value = keyText,
                 onValueChange = { keyText = it },
-                singleLine = true,
-                placeholder = { Txt("AIza...", 15, C.sub) },
+                placeholder = "AIza...",
                 modifier = Modifier.fillMaxWidth(),
-            )
+                )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TvButton("Save key", { Repo.setApiKey(keyText) })
                 TvButton("Type it on my phone instead", onPhone)

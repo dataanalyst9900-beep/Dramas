@@ -33,7 +33,7 @@ fun UpdateBanner() {
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Txt("New version available (build ${i.build}).  $st", 17, C.text, true, maxLines = 1, modifier = Modifier.weight(1f))
-        TvButton("Update now", { scope.launch { Updater.install(ctx) } }, primary = true)
+        TvButton("Update now", { scope.launch { Updater.install(ctx) } }, tint = C.green)
     }
 }
 
@@ -48,7 +48,7 @@ fun UpdateSection() {
         if (st.isNotBlank()) Txt(st, 15, C.text)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TvButton("Check for updates", { scope.launch { Updater.check(ctx) } })
-            if (info != null) TvButton("Install build ${info!!.build}", { scope.launch { Updater.install(ctx) } }, primary = true)
+            if (info != null) TvButton("Install build ${info!!.build}", { scope.launch { Updater.install(ctx) } }, tint = C.green)
         }
     }
 }

@@ -134,6 +134,7 @@ fun DetailScreen(s: Series, channelName: String, onPlay: (Series, Int) -> Unit) 
     val (resumeEp, hasHistory) = remember(s, progress) { s.resumeTarget(progress) }
     val eps = remember(s, newestFirst) { if (newestFirst) s.episodes.reversed() else s.episodes }
     val inList = s.key in favs
+    androidx.compose.runtime.LaunchedEffect(s.key, s.newest.episode) { Repo.markSeen(s.key, s.newest.episode ?: 0) }
     val watchedCount = s.episodes.count { progress[it.id]?.watched == true }
 
     Row(Modifier.fillMaxSize().padding(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
@@ -148,7 +149,7 @@ fun DetailScreen(s: Series, channelName: String, onPlay: (Series, Int) -> Unit) 
                 TvButton("Resume Ep ${resumeEp.episode}", { onPlay(s, s.episodes.indexOf(resumeEp)) }, Modifier.fillMaxWidth())
             }
             TvButton("From Ep ${s.first.episode}", { onPlay(s, 0) }, Modifier.fillMaxWidth())
-            TvButton(if (inList) "In My List" else "+ My List", { Repo.toggleFavorite(s.key) }, Modifier.fillMaxWidth())
+            TvButton(if (inList) "In My List" else "+ My List", { Repo.toggleFavorite(s.key, s.newest.episode ?: 0) }, Modifier.fillMaxWidth())
             TvButton(if (newestFirst) "Newest first" else "Oldest first", { newestFirst = !newestFirst }, Modifier.fillMaxWidth())
         }
         LazyColumn(
@@ -171,8 +172,8 @@ fun DetailScreen(s: Series, channelName: String, onPlay: (Series, Int) -> Unit) 
                         Column(Modifier.weight(1f)) {
                             Txt("Episode ${v.episode}", 20, bold = true)
                             Txt(v.title, 13, C.sub, maxLines = 2)
-                            if (p?.watched == true) Txt("WATCHED", 12, C.accent, true)
-                            else if (p != null) Txt("Resume at ${(p.pos / 60)} min", 12, C.accent, true)
+                            if (p?.watched == true) Txt("WATCHED", 12, C.green, true)
+                            else if (p != null) Txt("Resume at ${(p.pos / 60)} min", 12, C.green, true)
                         }
                     }
                 }
@@ -195,13 +196,12 @@ fun ChannelsScreen(series: List<Series>, videos: List<Video>, onPhone: () -> Uni
     Column(Modifier.fillMaxSize().padding(horizontal = 48.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Txt("Channels", 28, bold = true)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(
+            TvField(
                 value = input,
                 onValueChange = { input = it },
-                singleLine = true,
-                placeholder = { Txt("Paste a channel link or @handle, e.g. @ARYDigital", 16, C.sub) },
+                placeholder = "Paste a channel link or @handle, e.g. @ARYDigital",
                 modifier = Modifier.weight(1f),
-            )
+                )
             TvButton("Add", { if (input.isNotBlank()) { Repo.addChannelAsync(input, addCat); input = "" } }, primary = true)
             TvButton("Add from phone", onPhone)
             TvButton("Refresh all", { Repo.refreshAll() })
@@ -233,7 +233,7 @@ fun ChannelsScreen(series: List<Series>, videos: List<Video>, onPhone: () -> Uni
                     TvButton(ch.category, {
                         Repo.setCategory(ch.id, CATEGORIES[(CATEGORIES.indexOf(ch.category) + 1) % CATEGORIES.size])
                     })
-                    TvButton(if (ch.useVpn) "VPN: ON" else "VPN: OFF", { Repo.setChannelVpn(ch.id, !ch.useVpn) })
+                    TvButton(if (ch.useVpn) "VPN: ON" else "VPN: OFF", { Repo.setChannelVpn(ch.id, !ch.useVpn) }, tint = if (ch.useVpn) C.green else null)
                     TvButton("Refresh", { Repo.refreshOne(ch) })
                     TvButton(if (confirmId == ch.id) "Sure? Press again" else "Remove", {
                         if (confirmId == ch.id) { Repo.removeChannel(ch); confirmId = null } else confirmId = ch.id
@@ -295,13 +295,12 @@ fun SearchScreen(series: List<Series>, videos: List<Video>, onSeries: (Series) -
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 48.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Txt("Search", 28, bold = true)
-        OutlinedTextField(
+        TvField(
             value = q,
             onValueChange = { q = it },
-            singleLine = true,
-            placeholder = { Txt("Drama name, actor or episode...", 16, C.sub) },
+            placeholder = "Drama name, actor or episode...",
             modifier = Modifier.fillMaxWidth(),
-        )
+            )
         LazyVerticalGrid(
             columns = GridCells.Adaptive(250.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),

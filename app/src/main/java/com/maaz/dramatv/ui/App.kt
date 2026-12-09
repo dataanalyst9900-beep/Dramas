@@ -40,6 +40,7 @@ import com.maaz.dramatv.data.dramaSeries
 import com.maaz.dramatv.data.teaserAfter
 
 sealed interface Screen {
+    data object Home : Screen
     data object Dramas : Screen
     data object Channels : Screen
     data object Search : Screen
@@ -53,7 +54,7 @@ sealed interface Screen {
 
 @Composable
 fun App() {
-    val stack = remember { mutableStateListOf<Screen>(Screen.Dramas) }
+    val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
     val current = stack.last()
     val videos by Repo.videos.collectAsState()
     val channels by Repo.channels.collectAsState()
@@ -125,7 +126,7 @@ fun App() {
 
     val navSelected: Screen = when (current) {
         is Screen.Vpn, is Screen.Phone -> Screen.Settings
-        is Screen.Detail -> stack.lastOrNull { it is Screen.Dramas || it is Screen.Search || it is Screen.Category } ?: Screen.Dramas
+        is Screen.Detail -> stack.lastOrNull { it is Screen.Home || it is Screen.Dramas || it is Screen.Search || it is Screen.Category } ?: Screen.Home
         else -> current
     }
 
@@ -136,6 +137,12 @@ fun App() {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (current) {
                 is Screen.Category -> CategoryScreen(current.name) { l, i -> playQueue(l, i) }
+                is Screen.Home -> HomeScreen(
+                    series,
+                    onSeries = { push(Screen.Detail(it.key)) },
+                    onPlayFrom = { s, i -> playSeries(s, i) },
+                    onChannels = { tab(Screen.Channels) },
+                )
                 is Screen.Dramas -> DramasScreen(series, { push(Screen.Detail(it.key)) }, { tab(Screen.Channels) })
                 is Screen.Channels -> ChannelsScreen(series, videos) { push(Screen.Phone) }
                 is Screen.Search -> SearchScreen(series, videos, { push(Screen.Detail(it.key)) }, { playVideo(it) })
@@ -185,10 +192,11 @@ private fun TopNav(selected: Screen, cats: List<String>, onSelect: (Screen) -> U
         Modifier.fillMaxWidth().padding(horizontal = 48.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Txt("My", 26, C.accent, true)
+        Txt("My", 26, C.green, true)
         Txt("TV", 26, C.text, true)
         Spacer(Modifier.width(36.dp))
         listOf<Pair<String, Screen>>(
+            "Home" to Screen.Home,
             "Dramas" to Screen.Dramas,
         ).plus(cats.map { it to Screen.Category(it) }).plus(listOf(
             "Channels" to Screen.Channels,

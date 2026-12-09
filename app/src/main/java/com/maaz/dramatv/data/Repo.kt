@@ -11,6 +11,9 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import android.net.VpnService
+import com.maaz.dramatv.net.VpnManager
+import kotlinx.coroutines.runBlocking
 
 /** App-wide state + JSON persistence (no database needed). */
 object Repo {
@@ -32,6 +35,8 @@ object Repo {
     val vpnConfig = MutableStateFlow("")
     val vpnPerApp = MutableStateFlow(true)
     val playTeasers = MutableStateFlow(true)
+    /** Highest episode number of each drama the user has already seen listed (drives the NEW badge). */
+    val seen = MutableStateFlow<Map<String, Int>>(emptyMap())
 
     private fun file(name: String) = File(app.filesDir, name)
 
@@ -46,6 +51,21 @@ object Repo {
         vpnPerApp.value = prefs.getBoolean("vpnPerApp", true)
         playTeasers.value = prefs.getBoolean("teasers", true)
         favorites.value = (prefs.getStringSet("favs", emptySet()) ?: emptySet()).toSet()
+        try {
+            val o = JSONObject(prefs.getString("seen", "{}") ?: "{}")
+            seen.value = o.keys().asSequence().associateWith { o.getInt(it) }
+        } catch (e: Exception) { }
+
+        // After an app update: drop the cached video list (it is rebuilt from the channels) so old-format data can never
+        // cause odd behaviour. Channels, favourites and watch progress are kept.
+        val build = try {
+            @Suppress("DEPRECATION") app.packageManager.getPackageInfo(app.packageName, 0).versionCode
+        } catch (e: Exception) { 0 }
+        if (prefs.getInt("lastBuild", 0) != build) {
+            file("videos.json").delete()
+            prefs.edit().putInt("lastBuild", build).putLong("lastRefresh", 0L).apply()
+        }
+        try { File(app.cacheDir, "updates").deleteRecursively() } catch (e: Exception) { }
 
         try {
             val a = JSONArray(file("channels.json").takeIf { it.exists() }?.readText() ?: "[]")
@@ -93,7 +113,16 @@ object Repo {
 
     fun setPlayTeasers(v: Boolean) { playTeasers.value = v; prefs.edit().putBoolean("teasers", v).apply() }
 
-    fun toggleFavorite(key: String) {
+    fun markSeen(key: String, ep: Int) {
+        if (ep <= (seen.value[key] ?: 0)) return
+        seen.value = seen.value + (key to ep)
+        val o = JSONObject()
+        seen.value.forEach { (k, v) -> o.put(k, v) }
+        prefs.edit().putString("seen", o.toString()).apply()
+    }
+
+    fun toggleFavorite(key: String, newestEp: Int = 0) {
+        if (key !in favorites.value && newestEp > 0 && key !in seen.value) markSeen(key, newestEp)
         val s = favorites.value.toMutableSet()
         if (!s.add(key)) s.remove(key)
         favorites.value = s
@@ -172,7 +201,28 @@ object Repo {
         scope.launch { saveChannels() }
     }
 
-    private fun refreshChannel(ch: Channel, first: Boolean): Int {
+    /** Channels marked "VPN" are fetched through the VPN too (switched on for the fetch, then off again). */
+    private fun <T> withChannelVpn(ch: Channel, block: () -> T): T {
+        val conf = vpnConfig.value
+        if (!ch.useVpn || conf.isBlank() || VpnManager.state.value == "Connected") return block()
+        if (VpnService.prepare(app) != null) {
+            status.value = "${ch.title}: open one of its videos once to allow the VPN permission, then refresh."
+            return block()
+        }
+        VpnManager.autoConnected = true
+        VpnManager.connect(app, conf, vpnPerApp.value)
+        val ok = runBlocking { VpnManager.awaitConnected(25000) }
+        if (ok) Thread.sleep(1500)
+        try {
+            return block()
+        } finally {
+            if (VpnManager.autoConnected) { VpnManager.autoConnected = false; VpnManager.disconnect() }
+        }
+    }
+
+    private fun refreshChannel(ch: Channel, first: Boolean): Int = withChannelVpn(ch) { refreshChannelNow(ch, first) }
+
+    private fun refreshChannelNow(ch: Channel, first: Boolean): Int {
         val known = videos.value.filter { it.channelId == ch.id }.map { it.id }.toSet()
         val fetched = YouTube.fetchVideos(ch, apiKey.value, known, first || known.isEmpty() || known.size < 150, YouTube.Trace())
         val existing = videos.value.map { it.id }.toHashSet()

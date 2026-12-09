@@ -58,6 +58,7 @@ object C {
     val accent = Color(0xFFE11D48)
     val text = Color(0xFFF2F2F7)
     val sub = Color(0xFF9A9AB0)
+    val green = Color(0xFF22C55E)
 }
 
 @Composable
@@ -127,14 +128,15 @@ fun TvButton(
     modifier: Modifier = Modifier,
     primary: Boolean = false,
     focusRequester: FocusRequester? = null,
+    tint: Color? = null,
 ) {
     Focusable(onClick, modifier, RoundedCornerShape(8.dp), focusRequester) { f ->
         Box(
             Modifier
-                .background(if (primary) C.accent else if (f) C.surface2 else C.surface)
+                .background(tint ?: if (primary) C.accent else if (f) C.surface2 else C.surface)
                 .padding(horizontal = 22.dp, vertical = 12.dp)
         ) {
-            Txt(label, 17, bold = true)
+            Txt(label, 17, if (tint != null) Color.Black else C.text, true)
         }
     }
 }
@@ -144,10 +146,10 @@ fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     Focusable(onClick, shape = RoundedCornerShape(50)) { f ->
         Box(
             Modifier
-                .background(if (selected) C.accent else if (f) C.surface2 else C.surface)
+                .background(if (selected) C.green else if (f) C.surface2 else C.surface)
                 .padding(horizontal = 18.dp, vertical = 8.dp)
         ) {
-            Txt(label, 16, bold = selected)
+            Txt(label, 16, if (selected) Color.Black else C.text, selected)
         }
     }
 }
@@ -165,7 +167,7 @@ fun Img(url: String?, modifier: Modifier = Modifier) {
 @Composable
 fun ProgressBar(fraction: Float, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(6.dp).background(Color(0x55FFFFFF), RoundedCornerShape(3.dp))) {
-        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().background(C.accent))
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().background(C.green))
     }
 }
 
@@ -190,7 +192,7 @@ fun VideoCard(v: Video, subtitle: String, frac: Float, onClick: () -> Unit, modi
 }
 
 @Composable
-fun SeriesCard(s: Series, subtitle: String, onClick: () -> Unit, modifier: Modifier = Modifier.width(264.dp)) {
+fun SeriesCard(s: Series, subtitle: String, onClick: () -> Unit, modifier: Modifier = Modifier.width(264.dp), badge: String? = null) {
     Column(modifier) {
         Focusable(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
             Img(s.thumb, Modifier.fillMaxSize())
@@ -199,6 +201,12 @@ fun SeriesCard(s: Series, subtitle: String, onClick: () -> Unit, modifier: Modif
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDD000000))))
                     .padding(horizontal = 10.dp, vertical = 8.dp)
             ) { Txt("${s.episodes.size} episodes", 13, bold = true) }
+            if (badge != null) {
+                Box(
+                    Modifier.align(Alignment.TopStart).padding(8.dp)
+                        .background(C.green, RoundedCornerShape(5.dp)).padding(horizontal = 9.dp, vertical = 4.dp)
+                ) { Txt(badge, 12, Color.Black, true) }
+            }
         }
         Spacer(Modifier.height(8.dp))
         Txt(s.title, 16, bold = true, maxLines = 1)
@@ -234,3 +242,54 @@ fun Centered(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
 }
 
+
+/**
+ * Text box that only opens the on-screen keyboard after you press OK / Enter on it
+ * (a plain text field pops the keyboard up as soon as the D-pad lands on it).
+ */
+@Composable
+fun TvField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+) {
+    var editing by remember { mutableStateOf(false) }
+    val fr = remember { FocusRequester() }
+    val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    if (!editing) {
+        Focusable({ editing = true }, modifier, RoundedCornerShape(8.dp)) { f ->
+            Box(
+                Modifier.fillMaxWidth()
+                    .background(if (f) C.surface2 else C.surface)
+                    .border(BorderStroke(1.dp, if (f) C.green else Color(0x33FFFFFF)), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
+            ) {
+                Txt(
+                    value.ifBlank { placeholder }, 16, if (value.isBlank()) C.sub else C.text,
+                    maxLines = if (singleLine) 1 else 4,
+                )
+            }
+        }
+    } else {
+        androidx.activity.compose.BackHandler { editing = false; kb?.hide() }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            try { fr.requestFocus() } catch (e: Exception) { }
+            kb?.show()
+        }
+        androidx.compose.material3.OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = singleLine,
+            minLines = minLines,
+            placeholder = { Txt(placeholder, 15, C.sub) },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                imeAction = if (singleLine) androidx.compose.ui.text.input.ImeAction.Done else androidx.compose.ui.text.input.ImeAction.Default,
+            ),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { editing = false; kb?.hide() }),
+            modifier = modifier.focusRequester(fr),
+        )
+    }
+}
