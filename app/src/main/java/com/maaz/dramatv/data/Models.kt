@@ -1,0 +1,94 @@
+package com.maaz.dramatv.data
+
+data class Channel(
+    val id: String,
+    val title: String,
+    val thumb: String?,
+    val isPlaylist: Boolean = false,
+)
+
+data class Video(
+    val id: String,
+    val channelId: String,
+    val title: String,
+    val published: Long,
+    val series: String,
+    val seriesKey: String,
+    val episode: Int?,
+    val isEpisode: Boolean,
+    val isTeaser: Boolean = false,
+) {
+    val thumb: String get() = "https://i.ytimg.com/vi/$id/mqdefault.jpg"
+    val bigThumb: String get() = "https://i.ytimg.com/vi/$id/sddefault.jpg"
+    val groupKey: String get() = "$channelId|$seriesKey"
+
+    companion object {
+        fun create(id: String, channelId: String, title: String, published: Long): Video {
+            val p = EpisodeParser.parse(title)
+            return Video(
+                id = id,
+                channelId = channelId,
+                title = title,
+                published = published,
+                series = p.series,
+                seriesKey = p.series.lowercase().filter { it.isLetterOrDigit() },
+                episode = p.episode,
+                isEpisode = p.isEpisode,
+                isTeaser = p.isTeaser,
+            )
+        }
+    }
+}
+
+data class Progress(val pos: Long, val dur: Long, val updated: Long) {
+    val fraction: Float get() = if (dur <= 0) 0f else (pos.toFloat() / dur).coerceIn(0f, 1f)
+    val watched: Boolean get() = fraction >= 0.9f
+}
+
+/** One drama = all episodes of the same title from one channel, sorted by episode number. */
+data class Series(
+    val key: String,
+    val title: String,
+    val channelId: String,
+    val episodes: List<Video>,
+    val teasers: Map<Int, Video> = emptyMap(),
+) {
+    val latestPublished: Long = episodes.maxOf { it.published }
+    val newest: Video get() = episodes.last()
+    val first: Video get() = episodes.first()
+    val thumb: String get() = episodes.last().thumb
+    val bigThumb: String get() = episodes.last().bigThumb
+}
+
+/** The teaser for the episode that follows [v], if the channel uploaded one. */
+fun Series.teaserAfter(v: Video): Video? = v.episode?.let { teasers[it + 1] }
+
+fun buildSeries(videos: List<Video>): List<Series> {
+    val teaserGroups = videos.filter { it.isTeaser && it.episode != null }.groupBy { it.groupKey }
+    return videos.filter { it.isEpisode && it.episode != null }
+        .groupBy { it.groupKey }
+        .map { (key, list) ->
+            val sorted = list
+                .sortedWith(compareBy<Video>({ it.episode }, { it.published }))
+                .distinctBy { it.episode }
+            val title = list.groupingBy { it.series }.eachCount().maxByOrNull { it.value }!!.key
+            val teasers = teaserGroups[key].orEmpty()
+                .sortedBy { it.published }
+                .distinctBy { it.episode }
+                .associateBy { it.episode!! }
+            Series(key, title, list.first().channelId, sorted, teasers)
+        }
+        .sortedByDescending { it.latestPublished }
+}
+
+/** Which episode should "Play / Resume" start? Returns the episode and whether the user has history. */
+fun Series.resumeTarget(progress: Map<String, Progress>): Pair<Video, Boolean> {
+    val last = episodes.filter { progress[it.id] != null }.maxByOrNull { progress[it.id]!!.updated }
+        ?: return first to false
+    val p = progress[last.id]!!
+    if (p.watched) {
+        val idx = episodes.indexOf(last)
+        return if (idx + 1 < episodes.size) episodes[idx + 1] to true else last to true
+    }
+    return last to true
+}

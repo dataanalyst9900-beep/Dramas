@@ -1,0 +1,199 @@
+package com.maaz.dramatv.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/** App-wide state + JSON persistence (no database needed). */
+object Repo {
+    private lateinit var app: Context
+    private lateinit var prefs: SharedPreferences
+    private val lock = Any()
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    val channels = MutableStateFlow<List<Channel>>(emptyList())
+    val videos = MutableStateFlow<List<Video>>(emptyList())
+    val progress = MutableStateFlow<Map<String, Progress>>(emptyMap())
+    val favorites = MutableStateFlow<Set<String>>(emptySet())
+    val status = MutableStateFlow("")
+    val busy = MutableStateFlow(false)
+
+    val apiKey = MutableStateFlow("")
+    val adBlock = MutableStateFlow(true)
+    val customDomains = MutableStateFlow("")
+    val vpnConfig = MutableStateFlow("")
+    val vpnPerApp = MutableStateFlow(true)
+    val playTeasers = MutableStateFlow(true)
+
+    private fun file(name: String) = File(app.filesDir, name)
+
+    fun init(context: Context) {
+        if (::app.isInitialized) return
+        app = context.applicationContext
+        prefs = app.getSharedPreferences("dramatv", Context.MODE_PRIVATE)
+        apiKey.value = prefs.getString("apiKey", "") ?: ""
+        adBlock.value = prefs.getBoolean("adBlock", true)
+        customDomains.value = prefs.getString("domains", "") ?: ""
+        vpnConfig.value = prefs.getString("vpnConf", "") ?: ""
+        vpnPerApp.value = prefs.getBoolean("vpnPerApp", true)
+        playTeasers.value = prefs.getBoolean("teasers", true)
+        favorites.value = (prefs.getStringSet("favs", emptySet()) ?: emptySet()).toSet()
+
+        try {
+            val a = JSONArray(file("channels.json").takeIf { it.exists() }?.readText() ?: "[]")
+            channels.value = (0 until a.length()).map { i ->
+                val o = a.getJSONObject(i)
+                Channel(o.getString("id"), o.getString("title"), o.optString("thumb").ifBlank { null }, o.optBoolean("pl"))
+            }
+        } catch (e: Exception) { }
+        try {
+            val a = JSONArray(file("videos.json").takeIf { it.exists() }?.readText() ?: "[]")
+            videos.value = (0 until a.length()).map { i ->
+                val o = a.getJSONObject(i)
+                Video.create(o.getString("i"), o.getString("c"), o.getString("t"), o.optLong("p"))
+            }
+        } catch (e: Exception) { }
+        try {
+            val o = JSONObject(file("progress.json").takeIf { it.exists() }?.readText() ?: "{}")
+            val m = HashMap<String, Progress>()
+            o.keys().forEach { k ->
+                val p = o.getJSONObject(k)
+                m[k] = Progress(p.getLong("p"), p.getLong("d"), p.getLong("u"))
+            }
+            progress.value = m
+        } catch (e: Exception) { }
+
+        if (System.currentTimeMillis() - prefs.getLong("lastRefresh", 0L) > 30 * 60 * 1000L) refreshAll()
+    }
+
+    // ---------- settings ----------
+    fun setApiKey(v: String) { apiKey.value = v.trim(); prefs.edit().putString("apiKey", v.trim()).apply() }
+    fun setAdBlock(v: Boolean) { adBlock.value = v; prefs.edit().putBoolean("adBlock", v).apply() }
+    fun setCustomDomains(v: String) { customDomains.value = v; prefs.edit().putString("domains", v).apply() }
+    fun setVpnConfig(v: String) { vpnConfig.value = v; prefs.edit().putString("vpnConf", v).apply() }
+    fun setVpnPerApp(v: Boolean) { vpnPerApp.value = v; prefs.edit().putBoolean("vpnPerApp", v).apply() }
+
+    fun setPlayTeasers(v: Boolean) { playTeasers.value = v; prefs.edit().putBoolean("teasers", v).apply() }
+
+    fun toggleFavorite(key: String) {
+        val s = favorites.value.toMutableSet()
+        if (!s.add(key)) s.remove(key)
+        favorites.value = s
+        prefs.edit().putStringSet("favs", s).apply()
+    }
+
+    // ---------- persistence ----------
+    private fun saveChannels() = synchronized(lock) {
+        val a = JSONArray()
+        channels.value.forEach {
+            a.put(JSONObject().put("id", it.id).put("title", it.title).put("thumb", it.thumb ?: "").put("pl", it.isPlaylist))
+        }
+        file("channels.json").writeText(a.toString())
+    }
+
+    private fun saveVideos() = synchronized(lock) {
+        val a = JSONArray()
+        videos.value.forEach {
+            a.put(JSONObject().put("i", it.id).put("c", it.channelId).put("t", it.title).put("p", it.published))
+        }
+        file("videos.json").writeText(a.toString())
+    }
+
+    private fun saveProgressFile() = synchronized(lock) {
+        val o = JSONObject()
+        progress.value.forEach { (k, p) -> o.put(k, JSONObject().put("p", p.pos).put("d", p.dur).put("u", p.updated)) }
+        file("progress.json").writeText(o.toString())
+    }
+
+    fun saveProgress(videoId: String, posSec: Long, durSec: Long) {
+        if (durSec < 60 || posSec < 5) return
+        progress.value = progress.value + (videoId to Progress(posSec, durSec, System.currentTimeMillis()))
+        scope.launch { saveProgressFile() }
+    }
+
+    fun clearHistory() {
+        progress.value = emptyMap()
+        scope.launch { saveProgressFile() }
+    }
+
+    // ---------- channels ----------
+    suspend fun addChannel(input: String): String = withContext(Dispatchers.IO) {
+        val ch = YouTube.resolve(input, apiKey.value)
+        if (channels.value.any { it.id == ch.id }) return@withContext "\"${ch.title}\" is already added"
+        channels.value = channels.value + ch
+        saveChannels()
+        val n = refreshChannel(ch, true)
+        val w = YouTube.warning
+        "Added \"${ch.title}\" - $n videos found" + if (w.isNotBlank()) ". $w" else ""
+    }
+
+    fun addChannelAsync(input: String) {
+        if (busy.value) return
+        busy.value = true
+        status.value = "Adding channel..."
+        scope.launch {
+            status.value = try { addChannel(input) } catch (e: Exception) { "Couldn't add: ${e.message}" }
+            busy.value = false
+        }
+    }
+
+    private fun refreshChannel(ch: Channel, first: Boolean): Int {
+        val known = videos.value.filter { it.channelId == ch.id }.map { it.id }.toSet()
+        val fetched = YouTube.fetchVideos(ch, apiKey.value, known, first || known.isEmpty())
+        val existing = videos.value.map { it.id }.toHashSet()
+        val add = fetched.filter { it.id !in existing }
+        if (add.isNotEmpty()) {
+            videos.value = videos.value + add
+            saveVideos()
+        }
+        return videos.value.count { it.channelId == ch.id }
+    }
+
+    fun refreshAll() {
+        if (busy.value) return
+        busy.value = true
+        scope.launch {
+            val errors = ArrayList<String>()
+            for (ch in channels.value) {
+                status.value = "Updating ${ch.title}..."
+                try {
+                    refreshChannel(ch, false)
+                    if (YouTube.warning.isNotBlank()) errors.add(YouTube.warning)
+                } catch (e: Exception) {
+                    errors.add("${ch.title}: ${e.message}")
+                }
+            }
+            prefs.edit().putLong("lastRefresh", System.currentTimeMillis()).apply()
+            status.value = if (errors.isEmpty()) "Up to date" else errors.distinct().joinToString(" | ")
+            busy.value = false
+        }
+    }
+
+    fun refreshOne(ch: Channel) {
+        if (busy.value) return
+        busy.value = true
+        scope.launch {
+            status.value = try {
+                refreshChannel(ch, false)
+                YouTube.warning.ifBlank { "${ch.title} updated" }
+            } catch (e: Exception) {
+                "${ch.title}: ${e.message}"
+            }
+            busy.value = false
+        }
+    }
+
+    fun removeChannel(ch: Channel) {
+        channels.value = channels.value.filter { it.id != ch.id }
+        videos.value = videos.value.filter { it.channelId != ch.id }
+        scope.launch { saveChannels(); saveVideos() }
+    }
+}

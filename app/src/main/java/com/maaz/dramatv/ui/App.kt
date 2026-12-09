@@ -1,0 +1,127 @@
+package com.maaz.dramatv.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.maaz.dramatv.data.Repo
+import com.maaz.dramatv.data.Series
+import com.maaz.dramatv.data.Video
+import com.maaz.dramatv.data.buildSeries
+import com.maaz.dramatv.data.teaserAfter
+
+sealed interface Screen {
+    data object Home : Screen
+    data object Dramas : Screen
+    data object Channels : Screen
+    data object Search : Screen
+    data object Settings : Screen
+    data object Vpn : Screen
+    data object Phone : Screen
+    data class Detail(val key: String) : Screen
+    data class Player(val queue: List<String>, val index: Int) : Screen
+}
+
+@Composable
+fun App() {
+    val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
+    val current = stack.last()
+    val videos by Repo.videos.collectAsState()
+    val channels by Repo.channels.collectAsState()
+    val series = remember(videos) { buildSeries(videos) }
+    val chName = remember(channels) { channels.associate { it.id to it.title } }
+
+    fun push(s: Screen) { stack.add(s) }
+    fun tab(s: Screen) { stack.clear(); stack.add(s) }
+    fun playSeries(s: Series, i: Int) {
+        // queue = Ep N, [teaser of Ep N+1], Ep N+1, [teaser of Ep N+2], ...
+        val ids = ArrayList<String>()
+        var start = 0
+        s.episodes.forEachIndexed { n, e ->
+            if (n == i) start = ids.size
+            ids.add(e.id)
+            if (Repo.playTeasers.value) s.teaserAfter(e)?.let { ids.add(it.id) }
+        }
+        push(Screen.Player(ids, start))
+    }
+    fun playVideo(v: Video) {
+        val s = series.firstOrNull { it.key == v.groupKey }
+        val i = s?.episodes?.indexOfFirst { it.id == v.id } ?: -1
+        if (s != null && i >= 0 && !v.isTeaser) playSeries(s, i) else push(Screen.Player(listOf(v.id), 0))
+    }
+
+    BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }
+
+    if (current is Screen.Player) {
+        PlayerScreen(current.queue, current.index) { stack.removeAt(stack.lastIndex) }
+        return
+    }
+
+    val navSelected: Screen = when (current) {
+        is Screen.Vpn, is Screen.Phone -> Screen.Settings
+        is Screen.Detail -> stack.lastOrNull { it is Screen.Home || it is Screen.Dramas || it is Screen.Search } ?: Screen.Home
+        else -> current
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        TopNav(navSelected) { tab(it) }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (current) {
+                is Screen.Home -> HomeScreen(
+                    series, videos,
+                    onSeries = { push(Screen.Detail(it.key)) },
+                    onVideo = { playVideo(it) },
+                    onPlaySeries = { s, i -> playSeries(s, i) },
+                    onChannels = { tab(Screen.Channels) },
+                )
+                is Screen.Dramas -> DramasScreen(series) { push(Screen.Detail(it.key)) }
+                is Screen.Channels -> ChannelsScreen(series, videos) { push(Screen.Phone) }
+                is Screen.Search -> SearchScreen(series, videos, { push(Screen.Detail(it.key)) }, { playVideo(it) })
+                is Screen.Settings -> SettingsScreen({ push(Screen.Vpn) }, { push(Screen.Phone) })
+                is Screen.Vpn -> VpnScreen { push(Screen.Phone) }
+                is Screen.Phone -> PhoneScreen()
+                is Screen.Detail -> {
+                    val s = series.firstOrNull { it.key == current.key }
+                    if (s != null) DetailScreen(s, chName[s.channelId] ?: "") { ser, i -> playSeries(ser, i) }
+                    else Centered { Txt("This drama is no longer in your library", 20, C.sub) }
+                }
+                is Screen.Player -> {}
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopNav(selected: Screen, onSelect: (Screen) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 48.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Txt("DRAMA", 26, C.accent, true)
+        Txt("TV", 26, C.text, true)
+        Spacer(Modifier.width(36.dp))
+        listOf(
+            "Home" to Screen.Home,
+            "Dramas" to Screen.Dramas,
+            "Channels" to Screen.Channels,
+            "Search" to Screen.Search,
+            "Settings" to Screen.Settings,
+        ).forEach { (label, scr) ->
+            Chip(label, selected == scr) { onSelect(scr) }
+            Spacer(Modifier.width(8.dp))
+        }
+    }
+}
