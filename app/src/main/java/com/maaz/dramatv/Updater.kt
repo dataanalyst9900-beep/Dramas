@@ -34,8 +34,20 @@ object Updater {
         return if (Build.VERSION.SDK_INT >= 28) i.longVersionCode else i.versionCode.toLong()
     }
 
-    private fun open(url: String): HttpURLConnection {
-        val c = URL(url).openConnection() as HttpURLConnection
+    /** Update traffic never goes through the VPN: use the normal Wi-Fi/Ethernet network directly. */
+    @Suppress("DEPRECATION")
+    private fun plainNetwork(ctx: Context): android.net.Network? = try {
+        val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java)
+        cm.allNetworks.firstOrNull { n ->
+            val c = cm.getNetworkCapabilities(n)
+            c != null && c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                !c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)
+        }
+    } catch (e: Exception) { null }
+
+    private fun open(ctx: Context, url: String): HttpURLConnection {
+        val u = URL(url)
+        val c = (plainNetwork(ctx)?.openConnection(u) ?: u.openConnection()) as HttpURLConnection
         c.connectTimeout = 15000
         c.readTimeout = 60000
         c.setRequestProperty("User-Agent", "MyTV-updater")
@@ -47,7 +59,7 @@ object Updater {
     suspend fun check(ctx: Context): Info? = withContext(Dispatchers.IO) {
         try {
             state.value = "Checking for updates..."
-            val c = open("https://api.github.com/repos/$REPO/releases/tags/latest")
+            val c = open(ctx, "https://api.github.com/repos/$REPO/releases/tags/latest")
             if (c.responseCode == 404) {
                 state.value = "Update check failed: release not visible (the GitHub repository must be public)."
                 return@withContext null
@@ -97,7 +109,7 @@ object Updater {
         val file = withContext(Dispatchers.IO) {
             try {
                 var url = info.url
-                var c = open(url)
+                var c = open(app, url)
                 c.instanceFollowRedirects = true
                 if (c.responseCode >= 400) { state.value = "Download failed (HTTP ${c.responseCode})"; return@withContext null }
                 val total = c.contentLength.toLong()
