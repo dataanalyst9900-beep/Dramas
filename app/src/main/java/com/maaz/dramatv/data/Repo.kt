@@ -38,6 +38,8 @@ object Repo {
     val busy = MutableStateFlow(false)
     /** False until the saved library has been read from disk (the app shows a splash meanwhile). */
     val ready = MutableStateFlow(false)
+    val loadProgress = MutableStateFlow(0.03f)
+    val loadStage = MutableStateFlow("Starting")
     /** Dramas grouped into series, built off the main thread whenever channels or videos change. */
     val series = MutableStateFlow<List<Series>>(emptyList())
 
@@ -98,13 +100,16 @@ object Repo {
                 if (System.currentTimeMillis() - prefs.getLong("lastRefresh", 0L) > 30 * 60 * 1000L) refreshAll()
             }
             combine(channels, videos) { c, v -> c to v }.conflate().collect { (c, v) ->
+                loadStage.value = "Organising dramas"; loadProgress.value = 0.88f
                 series.value = withContext(Dispatchers.Default) { dramaSeries(c, v) }
+                loadProgress.value = 1f
                 ready.value = true
             }
         }
     }
 
     private fun loadFiles() {
+        loadStage.value = "Reading channels"; loadProgress.value = 0.08f
         try {
             val a = JSONArray(file("channels.json").takeIf { it.exists() }?.readText() ?: "[]")
             channels.value = (0 until a.length()).map { i ->
@@ -121,6 +126,7 @@ object Repo {
             prefs.edit().putBoolean("aryVpnOff", true).apply()
             saveChannels()
         }
+        loadStage.value = "Reading watch history"; loadProgress.value = 0.15f
         try {
             val o = JSONObject(file("progress.json").takeIf { it.exists() }?.readText() ?: "{}")
             val m = HashMap<String, Progress>()
@@ -132,7 +138,9 @@ object Repo {
         } catch (e: Exception) { }
         try {
             val a = JSONArray(file("videos.json").takeIf { it.exists() }?.readText() ?: "[]")
+            loadStage.value = "Loading ${a.length()} videos"
             videos.value = (0 until a.length()).map { i ->
+                if (i % 300 == 0) loadProgress.value = 0.2f + 0.6f * i / a.length().coerceAtLeast(1)
                 val o = a.getJSONObject(i)
                 if (o.has("s")) Video.restore(
                     o.getString("i"), o.getString("c"), o.getString("t"), o.optLong("p"), o.optLong("d"),

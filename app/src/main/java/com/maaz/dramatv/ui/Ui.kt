@@ -356,3 +356,25 @@ fun TvField(
         )
     }
 }
+
+
+/** Modern determinate loader: a slim rounded bar that fills as loading advances, with a stage label and percentage. */
+@Composable
+fun ProgressLoader(
+    fraction: Float, label: String, modifier: Modifier = Modifier.width(360.dp),
+    color: Color = C.accent,
+) {
+    val f by animateFloatAsState(fraction.coerceIn(0f, 1f), androidx.compose.animation.core.tween(350), label = "load")
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x33FFFFFF))) {
+            Box(
+                Modifier.fillMaxWidth(f).fillMaxHeight().clip(RoundedCornerShape(3.dp))
+                    .background(Brush.horizontalGradient(listOf(color.copy(alpha = 0.55f), color)))
+            )
+        }
+        Row(Modifier.fillMaxWidth()) {
+            Txt(label, 14, C.sub, maxLines = 1, modifier = Modifier.weight(1f))
+            Txt("${(f * 100).toInt()}%", 14, C.text, true)
+        }
+    }
+}

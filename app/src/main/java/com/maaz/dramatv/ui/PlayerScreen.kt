@@ -16,6 +16,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.CircularProgressIndicator
+import android.app.Activity
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -165,6 +166,12 @@ fun PlayerScreen(queueIds: List<String>, startIndex: Int, onExit: () -> Unit) {
         return
     }
     val ctx = LocalContext.current
+    // no screen saver / sleep while the player is open
+    DisposableEffect(Unit) {
+        val w = (ctx as? Activity)?.window
+        w?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { w?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
     val first = queue[startIndex.coerceIn(0, queue.lastIndex)]
     // VPN is used only for channels the user switched "VPN" on for (e.g. @ARYDigital)
     val needVpn = false
@@ -275,6 +282,8 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
     var webMode by remember { mutableStateOf(false) }
     var nativeMode by remember { mutableStateOf(true) }   // built-in ExoPlayer first, web players only as fallback
     var loading by remember { mutableStateOf(true) }
+    var loadPct by remember { mutableStateOf(0.08f) }
+    var bufFrac by remember { mutableStateOf(0f) }
     var buffering by remember { mutableStateOf(false) }
     var aspect by remember { mutableStateOf(16f / 9f) }
     var scrub by remember { mutableStateOf<Double?>(null) }        // pending jump target while the user scrubs the timeline
@@ -438,6 +447,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
         scrub = null
         if (nativeMode) {
             loading = true
+            loadPct = 0.12f
             exo.stop()
             var failure: Throwable? = null
             val r = try {
@@ -455,6 +465,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
                 nativeMode = false
                 return@LaunchedEffect
             }
+            loadPct = 0.55f
             story = r.story
             val http = DefaultHttpDataSource.Factory().setUserAgent(STREAM_UA).setAllowCrossProtocolRedirects(true)
                 .setConnectTimeoutMs(10_000).setReadTimeoutMs(15_000)
@@ -464,6 +475,13 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             exo.prepare()
             if (start > 0) exo.seekTo(start * 1000L)
             exo.play()
+            // fill the bar while the first seconds of video arrive, then reveal the picture
+            var waited = 0
+            while (waited < 100 && exo.playbackState != Player.STATE_READY) {
+                delay(100); waited++
+                loadPct = 0.55f + 0.45f * ((exo.bufferedPosition - exo.currentPosition).coerceAtLeast(0) / 3000f).coerceIn(0f, 1f)
+            }
+            loadPct = 1f
             loading = false
             return@LaunchedEffect
         }
@@ -622,12 +640,12 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
     ) {
         if (nativeMode) {
             AndroidView(factory = { surface }, modifier = Modifier.align(Alignment.Center).fillMaxWidth().aspectRatio(aspect))
-            if (loading) LoadingOverlay(video, "Preparing stream...")
+            if (loading) LoadingOverlay(video, if (loadPct < 0.5f) "Finding the stream" else "Opening the stream", loadPct)
             else if (buffering) {
-                CircularProgressIndicator(
-                    color = NF_RED, trackColor = Color(0x33FFFFFF), strokeWidth = 5.dp,
-                    modifier = Modifier.align(Alignment.Center).size(64.dp),
-                )
+                androidx.compose.runtime.LaunchedEffect(Unit) {
+                    while (true) { bufFrac = ((exo.bufferedPosition - exo.currentPosition).coerceAtLeast(0) / 5000f).coerceIn(0f, 1f); delay(250) }
+                }
+                ProgressLoader(bufFrac, "Buffering", Modifier.align(Alignment.Center).width(300.dp), NF_RED)
             }
         } else {
             AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
@@ -856,14 +874,13 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSeekArc(ink: Co
 }
 
 @Composable
-private fun LoadingOverlay(v: Video, text: String) {
+private fun LoadingOverlay(v: Video, text: String, pct: Float = 0.1f) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Img(v.bigThumb, Modifier.fillMaxSize().alpha(0.28f))
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            CircularProgressIndicator(color = NF_RED, trackColor = Color(0x33FFFFFF), strokeWidth = 6.dp, modifier = Modifier.size(72.dp))
             Txt(if (v.isEpisode || v.isTeaser) v.series else v.title, 28, bold = true, maxLines = 1)
             if (v.episode != null) Txt(if (v.isTeaser) "Teaser - Episode ${v.episode}" else "Episode ${v.episode}", 18, C.sub)
-            Txt(text, 15, C.sub)
+            ProgressLoader(pct, text, Modifier.width(380.dp), NF_RED)
         }
     }
 }

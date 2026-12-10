@@ -206,10 +206,9 @@ private fun Splash() {
                 Txt("My", 52, C.green, true)
                 Txt("TV", 52, C.text, true)
             }
-            androidx.compose.material3.CircularProgressIndicator(
-                color = C.green, trackColor = androidx.compose.ui.graphics.Color(0x33FFFFFF),
-                strokeWidth = 4.dp, modifier = Modifier.width(40.dp).height(40.dp),
-            )
+            val p by Repo.loadProgress.collectAsState()
+            val stage by Repo.loadStage.collectAsState()
+            ProgressLoader(p, stage, Modifier.width(380.dp))
         }
     }
 }
