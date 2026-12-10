@@ -128,7 +128,7 @@ fun DetailScreen(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
         item {
             Box(Modifier.fillMaxWidth().height(heroH)) {
-                Img(s.bigThumb, Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.7f).fillMaxHeight())
+                Img(s.bigThumb, Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.62f).fillMaxHeight())
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(0.3f to C.bg, 0.65f to Color(0x991C1324), 1f to Color.Transparent)))
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.65f to Color.Transparent, 1f to C.bg)))
                 Column(
@@ -296,7 +296,7 @@ fun ChannelsScreen(series: List<Series>, videos: List<Video>, onPhone: () -> Uni
                         Column(Modifier.weight(1f)) {
                             Txt(ch.title, 20, bold = true, maxLines = 1)
                             Txt("${ch.category}  -  $count videos" + (if (ch.category == "Dramas") "  -  $dramas dramas" else "") +
-                                (if (ch.isPlaylist) "  -  playlist" else "") + (if (ch.useVpn) "  -  VPN on" else "") +
+                                (if (ch.isPlaylist) "  -  playlist" else "") +
                                 (if (plays > 0) "  -  played $plays x" else ""), 14, C.sub)
                             if (ri != null) {
                                 Txt(
@@ -315,7 +315,6 @@ fun ChannelsScreen(series: List<Series>, videos: List<Video>, onPhone: () -> Uni
                         TvButton(ch.category, {
                             Repo.setCategory(ch.id, CATEGORIES[(CATEGORIES.indexOf(ch.category) + 1) % CATEGORIES.size])
                         })
-                        TvButton(if (ch.useVpn) "VPN: ON" else "VPN: OFF", { Repo.setChannelVpn(ch.id, !ch.useVpn) }, tint = if (ch.useVpn) C.green else null)
                         RefreshButton(ri?.state, { Repo.refreshOne(ch) })
                         TvButton(if (confirmId == ch.id) "Sure? Press again" else "Remove", {
                             if (confirmId == ch.id) { Repo.removeChannel(ch); confirmId = null } else confirmId = ch.id

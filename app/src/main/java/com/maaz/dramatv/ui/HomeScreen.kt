@@ -58,11 +58,11 @@ private fun Hero(
 ) {
     val fr = remember { androidx.compose.ui.focus.FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(Unit) { try { fr.requestFocus() } catch (e: Exception) { } }
-    val h = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.45f).dp
+    val h = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.40f).dp
     Box(Modifier.fillMaxWidth().height(h)) {
-        Img(img, Modifier.fillMaxSize())
+        Img(img, Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.62f).fillMaxHeight())
         // fade the artwork into the page on the left and at the bottom so the text is readable
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xCC1C1324), 0.55f to Color(0x661C1324), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0.38f to C.bg, 0.7f to Color(0x881C1324), 1f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to C.bg)))
         Column(
             Modifier.align(Alignment.CenterStart).padding(start = C.margin).fillMaxWidth(0.5f),

@@ -75,7 +75,7 @@ fun SettingsScreen(onVpn: () -> Unit, onPhone: () -> Unit) {
         }
 
         if (tab == "Phone") Section("Phone companion") {
-            Txt("Add channels, paste a VPN config or an API key from your phone, and control playback.", 15, C.sub)
+            Txt("Add channels or paste an API key from your phone, and control playback.", 15, C.sub)
             TvButton("Open phone companion", onPhone, primary = true)
         }
 
@@ -106,9 +106,7 @@ fun SettingsScreen(onVpn: () -> Unit, onPhone: () -> Unit) {
             )
         }
 
-        if (tab == "Network") Section("VPN") {
-            Txt("Unblock dramas that are geo-restricted. Status: $vpnState", 15, C.sub)
-            TvButton("Open VPN settings", onVpn, primary = true)
+        if (tab == "Network" && false) Section("") {
         }
 
         if (tab == "Content") Section("YouTube API key (optional, free)") {
@@ -316,7 +314,7 @@ fun PhoneScreen() {
         Txt("PIN  $pin", 44, C.accent, true)
         Txt(if (ip != null) "TV address: $ip" else "Couldn't read the TV's Wi-Fi address - check the network connection.", 20)
         Txt(
-            "No app? Open http://$ip:8765/$pin in any phone browser to add channels, an API key or a VPN config.",
+            "No app? Open http://$ip:8765/$pin in any phone browser to add channels or an API key.",
             16, C.sub,
         )
         TvButton("Generate a new PIN", { Repo.resetPin(); pin = Repo.pin })

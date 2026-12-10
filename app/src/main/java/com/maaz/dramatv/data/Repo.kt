@@ -74,7 +74,6 @@ object Repo {
         vpnConfig.value = (prefs.getString("vpnConf", "") ?: "").ifBlank { DefaultVpn.CONF }
         vpnPerApp.value = prefs.getBoolean("vpnPerApp", true)
         proxy.value = prefs.getString("proxy", "") ?: ""
-        com.maaz.dramatv.net.ProxyManager.apply(proxy.value)
         playTeasers.value = prefs.getBoolean("teasers", true)
         autoSort.value = prefs.getBoolean("autoSort", false)
         favorites.value = (prefs.getStringSet("favs", emptySet()) ?: emptySet()).toSet()
@@ -327,7 +326,7 @@ object Repo {
         // Listing a channel's videos is not country-locked and now bypasses the VPN (see YouTube.http), so no tunnel is needed here.
         if (true) return block()
         val conf = vpnConfig.value
-        if (!ch.useVpn || VpnManager.state.value == "Connected" || VpnManager.systemVpnActive(app)) return block()
+        if (true || !ch.useVpn || VpnManager.state.value == "Connected" || VpnManager.systemVpnActive(app)) return block()
         if (conf.isBlank()) return block()
         if (VpnService.prepare(app) != null) {
             status.value = "${ch.title}: open one of its videos once to allow the VPN permission, then refresh."

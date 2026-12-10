@@ -167,7 +167,7 @@ fun PlayerScreen(queueIds: List<String>, startIndex: Int, onExit: () -> Unit) {
     val ctx = LocalContext.current
     val first = queue[startIndex.coerceIn(0, queue.lastIndex)]
     // VPN is used only for channels the user switched "VPN" on for (e.g. @ARYDigital)
-    val needVpn = remember { Repo.channels.value.firstOrNull { it.id == first.channelId }?.useVpn == true }
+    val needVpn = false
     var phase by remember { mutableStateOf(if (needVpn) "start" else "ready") }
     var attempt by remember { mutableIntStateOf(0) }
     var msg by remember { mutableStateOf("") }
@@ -329,7 +329,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
                 if (!webMode) { webMode = true; error = null } else
                 error = "This video can't be played inside the app (web player code $c)." +
                     (if (nativeErr.isNotBlank()) " The built-in player said: $nativeErr." else "") +
-                    " The uploader may have blocked it for your country - turn the channel's VPN on (Channels tab) with a server in another country, or open it in the YouTube app."
+                    " The uploader may have blocked it for your country - try another upload, or open it in the YouTube app."
                 overlay = true
             },
         )

@@ -233,14 +233,14 @@ fun Rail(title: String, content: LazyListScope.() -> Unit) {
 @Composable
 fun cardWidth(): androidx.compose.ui.unit.Dp {
     val w = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
-    return ((w - 2 * C.margin.value) / 6.4f).dp
+    return ((w - 2 * C.margin.value) / 5.2f).dp
 }
 
 /** Number of grid columns: 5 on a typical 1080p TV, 4 on small screens, 6 on large ones. */
 @Composable
 fun gridColumns(): Int {
     val w = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
-    return (w / 150).coerceIn(5, 7)
+    return (w / 200).coerceIn(4, 6)
 }
 
 /** The one card used in every row and grid: 16:9 artwork, optional badge / progress, title and a line of info. */
@@ -257,7 +257,7 @@ fun MediaCard(
     infoColor: Color = C.sub,
 ) {
     Column(modifier) {
-        Focusable(onClick, Modifier.fillMaxWidth().aspectRatio(0.7f), RoundedCornerShape(12.dp)) {
+        Focusable(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 9f), RoundedCornerShape(12.dp)) {
             Img(img, Modifier.fillMaxSize())
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(70.dp)
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
