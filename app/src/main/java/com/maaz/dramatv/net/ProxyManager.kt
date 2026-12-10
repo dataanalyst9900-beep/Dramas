@@ -42,12 +42,14 @@ object ProxyManager {
     }
 
     /** Which country does the world see when going through the proxy? */
-    fun test(): String = try {
+    fun test(): String {
         if (current == null) return "No proxy entered, so this went direct (your normal connection). Type a proxy above first."
+        return try {
         val u = java.net.URL("https://ipwho.is/")
         val c = (current?.let { u.openConnection(it) } ?: u.openConnection()) as java.net.HttpURLConnection
         c.connectTimeout = 12000; c.readTimeout = 12000
         val j = org.json.JSONObject(c.inputStream.bufferedReader().readText())
         "Works. Appearing from ${j.optString("country")} (${j.optString("ip")})"
     } catch (e: Exception) { "Failed: ${e.message}" }
+    }
 }
