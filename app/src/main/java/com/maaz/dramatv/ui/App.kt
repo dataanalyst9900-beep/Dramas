@@ -42,6 +42,7 @@ import com.maaz.dramatv.data.teaserAfter
 sealed interface Screen {
     data object Home : Screen
     data object Dramas : Screen
+    data object Library : Screen
     data object Channels : Screen
     data object Discover : Screen
     data object Search : Screen
@@ -150,7 +151,7 @@ fun App() {
 
     val navSelected: Screen = when (current) {
         is Screen.Vpn, is Screen.Phone -> Screen.Settings
-        is Screen.Detail -> stack.lastOrNull { it is Screen.Home || it is Screen.Dramas || it is Screen.Search || it is Screen.Category } ?: Screen.Home
+        is Screen.Detail -> stack.lastOrNull { it is Screen.Home || it is Screen.Dramas || it is Screen.Library || it is Screen.Search || it is Screen.Category } ?: Screen.Home
         else -> current
     }
 
@@ -167,7 +168,9 @@ fun App() {
                     onPlayFrom = { s, i -> playSeries(s, i) },
                     onChannels = { tab(Screen.Channels) },
                     onPlayVideos = { l, i -> playQueue(l, i) },
+                    onSeeAll = { tab(it) },
                 )
+                is Screen.Library -> LibraryScreen(series) { push(Screen.Detail(it.key)) }
                 is Screen.Dramas -> DramasScreen(series, { push(Screen.Detail(it.key)) }, { tab(Screen.Channels) })
                 is Screen.Channels -> ChannelsScreen(series, videos) { push(Screen.Phone) }
                 is Screen.Discover -> DiscoverScreen()
@@ -245,6 +248,7 @@ private fun TopNav(selected: Screen, cats: List<String>, onSelect: (Screen) -> U
         // text tabs with a turquoise underline for the active one; they scroll sideways when there are many categories
         val tabs = listOf<Pair<String, Screen>>("Home" to Screen.Home, "Dramas" to Screen.Dramas)
             .plus(cats.map { it to Screen.Category(it) })
+            .plus(listOf("My Library" to Screen.Library))
             .plus(listOf("Discover" to Screen.Discover, "Channels" to Screen.Channels))
         androidx.compose.foundation.lazy.LazyRow(
             Modifier.weight(1f),
@@ -266,7 +270,7 @@ private fun NavTab(label: String, selected: Boolean, onClick: () -> Unit) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Txt(label, 19, if (selected || f) C.text else C.sub, selected, maxLines = 1)
             Spacer(Modifier.height(4.dp))
-            Box(Modifier.width(26.dp).height(3.dp).background(if (selected) C.accent else androidx.compose.ui.graphics.Color.Transparent))
+            Box(Modifier.width(26.dp).height(3.dp).background(if (selected) C.accent else androidx.compose.ui.graphics.Color.Transparent, androidx.compose.foundation.shape.RoundedCornerShape(2.dp)))
         }
     }
 }

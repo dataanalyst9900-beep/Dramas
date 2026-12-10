@@ -167,6 +167,22 @@ fun VpnScreen(onPhone: () -> Unit) {
     ) {
         Txt("VPN", 28, bold = true)
 
+        val proxy by Repo.proxy.collectAsState()
+        var pxMsg by remember { mutableStateOf("") }
+        Section("Proxy (works when the VPN does not)") {
+            Txt(
+                "Use this if WireGuard shows 0 bytes: a SOCKS5 or HTTP proxy runs over normal TCP, which internet providers rarely block. " +
+                    "Enter it like socks5://host:port or http://host:port (a paid proxy / your own server in the UAE, UK or US). Leave empty to turn off.",
+                15, C.sub,
+            )
+            TvField(proxy, { Repo.setProxy(it) }, "socks5://host:port")
+            TvButton("Test proxy", {
+                pxMsg = "Testing..."
+                warpScope.launch(kotlinx.coroutines.Dispatchers.IO) { pxMsg = com.maaz.dramatv.net.ProxyManager.test() }
+            })
+            if (pxMsg.isNotBlank()) Txt(pxMsg, 16, C.text)
+        }
+
         Section("Built-in WireGuard VPN") {
             Txt("Status: $state", 20, if (state == "Connected") C.accent else C.text, true)
             Txt(

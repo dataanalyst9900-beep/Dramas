@@ -39,9 +39,9 @@ import com.maaz.dramatv.data.dramaSeries
 private class ResumeItem(val series: Series, val ep: Video, val prog: Progress?, val index: Int, val at: Long)
 
 @Composable
-private fun HomeRail(title: String, content: LazyListScope.() -> Unit) {
+private fun HomeRail(title: String, onSeeAll: (() -> Unit)? = null, content: LazyListScope.() -> Unit) {
     Column(Modifier.padding(top = 8.dp)) {
-        Txt(title, 22, bold = true, modifier = Modifier.padding(start = C.margin, bottom = 2.dp))
+        SectionHeader(title, onSeeAll)
         LazyRow(
             contentPadding = PaddingValues(horizontal = C.margin, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -60,9 +60,9 @@ private fun Hero(
     androidx.compose.runtime.LaunchedEffect(Unit) { try { fr.requestFocus() } catch (e: Exception) { } }
     val h = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.45f).dp
     Box(Modifier.fillMaxWidth().height(h)) {
-        Img(img, Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.72f).fillMaxHeight())
+        Img(img, Modifier.fillMaxSize())
         // fade the artwork into the page on the left and at the bottom so the text is readable
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0.28f to C.bg, 0.62f to Color(0x99080D18), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xCC1C1324), 0.55f to Color(0x661C1324), 1f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to C.bg)))
         Column(
             Modifier.align(Alignment.CenterStart).padding(start = C.margin).fillMaxWidth(0.5f),
@@ -76,7 +76,7 @@ private fun Hero(
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TvButton(playLabel, onPlay, primary = true, focusRequester = fr)
-                TvButton("More info", onInfo)
+                TvButton("More Info", onInfo, tint = Color.White.copy(alpha = 0.16f))
             }
         }
     }
@@ -89,6 +89,7 @@ fun HomeScreen(
     onPlayFrom: (Series, Int) -> Unit,
     onChannels: () -> Unit,
     onPlayVideos: (List<Video>, Int) -> Unit,
+    onSeeAll: (Screen) -> Unit = {},
 ) {
     val progress by Repo.progress.collectAsState()
     val favs by Repo.favorites.collectAsState()
@@ -190,7 +191,7 @@ fun HomeScreen(
                 )
             }
         }
-        if (series.isNotEmpty()) HomeRail(if (followed.isNotEmpty()) "Latest Episodes" else "Latest Uploads") {
+        if (series.isNotEmpty()) HomeRail(if (followed.isNotEmpty()) "Latest Episodes" else "Latest Uploads", { onSeeAll(Screen.Dramas) }) {
             items(latest.take(20), key = { "l" + it.key }) { s ->
                 MediaCard(
                     s.thumb, s.title, "Ep ${s.newest.episode}" + (chName[s.channelId]?.let { "  -  $it" } ?: ""),
@@ -198,18 +199,18 @@ fun HomeScreen(
                 )
             }
         }
-        if (myList.isNotEmpty()) HomeRail("My List") {
+        if (myList.isNotEmpty()) HomeRail("My List", { onSeeAll(Screen.Library) }) {
             items(myList, key = { "m" + it.key }) { s ->
                 MediaCard(s.thumb, s.title, "Ep ${s.newest.episode}", { onSeries(s) }, Modifier.width(cw), badge = badge(s))
             }
         }
-        if (more.isNotEmpty()) HomeRail("More Dramas") {
+        if (more.isNotEmpty()) HomeRail("More Dramas", { onSeeAll(Screen.Dramas) }) {
             items(more, key = { "d" + it.key }) { s ->
                 MediaCard(s.thumb, s.title, "${s.episodes.size} episodes", { onSeries(s) }, Modifier.width(cw))
             }
         }
         catRows.forEach { (cat, l) ->
-            HomeRail(cat) {
+            HomeRail(cat, { onSeeAll(Screen.Category(cat)) }) {
                 items(l.size, key = { "c$cat" + l[it].id }) { i ->
                     val v = l[i]
                     MediaCard(

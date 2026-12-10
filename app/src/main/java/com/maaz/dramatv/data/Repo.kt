@@ -56,6 +56,7 @@ object Repo {
     val customDomains = MutableStateFlow("")
     val vpnConfig = MutableStateFlow("")
     val vpnPerApp = MutableStateFlow(true)
+    val proxy = MutableStateFlow("")
     val playTeasers = MutableStateFlow(true)
     /** Highest episode number of each drama the user has already seen listed (drives the NEW badge). */
     val seen = MutableStateFlow<Map<String, Int>>(emptyMap())
@@ -72,6 +73,8 @@ object Repo {
         customDomains.value = prefs.getString("domains", "") ?: ""
         vpnConfig.value = (prefs.getString("vpnConf", "") ?: "").ifBlank { DefaultVpn.CONF }
         vpnPerApp.value = prefs.getBoolean("vpnPerApp", true)
+        proxy.value = prefs.getString("proxy", "") ?: ""
+        com.maaz.dramatv.net.ProxyManager.apply(proxy.value)
         playTeasers.value = prefs.getBoolean("teasers", true)
         autoSort.value = prefs.getBoolean("autoSort", false)
         favorites.value = (prefs.getStringSet("favs", emptySet()) ?: emptySet()).toSet()
@@ -152,6 +155,7 @@ object Repo {
     fun setAdBlock(v: Boolean) { adBlock.value = v; prefs.edit().putBoolean("adBlock", v).apply() }
     fun setCustomDomains(v: String) { customDomains.value = v; prefs.edit().putString("domains", v).apply() }
     fun setVpnConfig(v: String) { vpnConfig.value = v; prefs.edit().putString("vpnConf", v).apply() }
+    fun setProxy(v: String) { proxy.value = v.trim(); prefs.edit().putString("proxy", v.trim()).apply(); com.maaz.dramatv.net.ProxyManager.apply(v) }
     fun setVpnPerApp(v: Boolean) { vpnPerApp.value = v; prefs.edit().putBoolean("vpnPerApp", v).apply() }
 
     fun setPlayTeasers(v: Boolean) { playTeasers.value = v; prefs.edit().putBoolean("teasers", v).apply() }

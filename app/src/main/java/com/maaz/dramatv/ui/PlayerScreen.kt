@@ -790,7 +790,7 @@ private fun PillBtn(label: String, onClick: () -> Unit) {
     }
 }
 
-private val NF_RED = Color(0xFF16D6D0)
+private val NF_RED = Color(0xFFF9010A)
 
 /** Netflix-style transport icon: no fill until focused, then a soft white disc. */
 @Composable

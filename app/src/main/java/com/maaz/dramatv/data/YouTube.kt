@@ -63,7 +63,8 @@ object YouTube {
 
     private fun http(url: String, ua: String = UA_DESKTOP, postJson: String? = null): String {
         val u = URL(url)
-        val c = (plainNetwork()?.openConnection(u) ?: u.openConnection()) as HttpURLConnection
+        val px = com.maaz.dramatv.net.ProxyManager.current
+        val c = (if (px != null) u.openConnection(px) else (plainNetwork()?.openConnection(u) ?: u.openConnection())) as HttpURLConnection
         c.connectTimeout = 15000
         c.readTimeout = 25000
         c.setRequestProperty("User-Agent", ua)

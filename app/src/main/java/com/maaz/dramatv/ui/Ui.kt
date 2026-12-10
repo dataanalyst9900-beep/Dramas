@@ -52,14 +52,14 @@ import com.maaz.dramatv.data.Series
 import com.maaz.dramatv.data.Video
 
 object C {
-    val bg = Color(0xFF080D18)
-    val surface = Color(0xFF111C2D)
-    val surface2 = Color(0xFF192A40)
-    val accent = Color(0xFF16D6D0)      // turquoise: active tab, focus, progress, main actions
+    val bg = Color(0xFF1C1324)
+    val surface = Color(0xFF2A1F38)
+    val surface2 = Color(0xFF3A2B4D)
+    val accent = Color(0xFFF9010A)      // ARY-style red: See All, progress, main actions
     val text = Color(0xFFFFFFFF)
-    val sub = Color(0xFF9BAABD)
+    val sub = Color(0xFFB4A9C2)
     val green = accent                  // older name for the same accent
-    val onAccent = Color(0xFF04211F)
+    val onAccent = Color(0xFFFFFFFF)
     val margin = 56.dp
 }
 
@@ -116,7 +116,7 @@ fun Focusable(
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .focusRequester(fr)
             .onFocusChanged { focused = it.isFocused }
-            .then(if (focused) Modifier.border(BorderStroke(3.dp, C.accent), shape) else Modifier)
+            .then(if (focused) Modifier.border(BorderStroke(3.dp, Color.White), shape) else Modifier)
             .clip(shape)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) {
@@ -220,7 +220,7 @@ fun SeriesCard(s: Series, subtitle: String, onClick: () -> Unit, modifier: Modif
 @Composable
 fun Rail(title: String, content: LazyListScope.() -> Unit) {
     Column(Modifier.padding(top = 10.dp)) {
-        Txt(title, 22, bold = true, modifier = Modifier.padding(start = C.margin, bottom = 6.dp))
+        SectionHeader(title)
         LazyRow(
             contentPadding = PaddingValues(horizontal = C.margin, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -233,14 +233,14 @@ fun Rail(title: String, content: LazyListScope.() -> Unit) {
 @Composable
 fun cardWidth(): androidx.compose.ui.unit.Dp {
     val w = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
-    return ((w - 2 * C.margin.value) / 5.4f).dp
+    return ((w - 2 * C.margin.value) / 6.4f).dp
 }
 
 /** Number of grid columns: 5 on a typical 1080p TV, 4 on small screens, 6 on large ones. */
 @Composable
 fun gridColumns(): Int {
     val w = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
-    return (w / 175).coerceIn(4, 6)
+    return (w / 150).coerceIn(5, 7)
 }
 
 /** The one card used in every row and grid: 16:9 artwork, optional badge / progress, title and a line of info. */
@@ -257,8 +257,10 @@ fun MediaCard(
     infoColor: Color = C.sub,
 ) {
     Column(modifier) {
-        Focusable(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 9f), RoundedCornerShape(8.dp)) {
+        Focusable(onClick, Modifier.fillMaxWidth().aspectRatio(0.7f), RoundedCornerShape(12.dp)) {
             Img(img, Modifier.fillMaxSize())
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(70.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
             if (corner != null) Box(
                 Modifier.align(Alignment.BottomEnd).padding(6.dp)
                     .background(Color(0xCC000000), RoundedCornerShape(4.dp)).padding(horizontal = 7.dp, vertical = 2.dp)
@@ -272,6 +274,17 @@ fun MediaCard(
         Spacer(Modifier.height(8.dp))
         Txt(title, 16, bold = true, maxLines = 1)
         Txt(info, 14, infoColor, maxLines = 1)
+    }
+}
+
+/** ARY-style section header: bold white title on the left, red "See All" on the right. */
+@Composable
+fun SectionHeader(title: String, onSeeAll: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(start = C.margin, end = C.margin, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Txt(title, 22, bold = true, modifier = Modifier.weight(1f))
+        if (onSeeAll != null) Focusable(onSeeAll, shape = RoundedCornerShape(6.dp)) {
+            Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) { Txt("See All", 15, C.accent, true) }
+        }
     }
 }
 

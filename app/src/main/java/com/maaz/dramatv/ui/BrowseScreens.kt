@@ -129,7 +129,7 @@ fun DetailScreen(
         item {
             Box(Modifier.fillMaxWidth().height(heroH)) {
                 Img(s.bigThumb, Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.7f).fillMaxHeight())
-                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(0.3f to C.bg, 0.65f to Color(0x99080D18), 1f to Color.Transparent)))
+                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(0.3f to C.bg, 0.65f to Color(0x991C1324), 1f to Color.Transparent)))
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.65f to Color.Transparent, 1f to C.bg)))
                 Column(
                     Modifier.align(Alignment.CenterStart).padding(start = C.margin).fillMaxWidth(0.55f),
@@ -140,7 +140,7 @@ fun DetailScreen(
                     Txt("${s.episodes.size} episodes  -  $watchedCount watched  -  latest: Episode ${s.newest.episode}", 15, C.sub, maxLines = 1)
                     Spacer(Modifier.height(4.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TvButton("Play latest (Ep ${s.newest.episode})", { onPlay(s, s.episodes.size - 1) }, primary = true, focusRequester = playFr)
+                        TvButton("Watch now (Ep ${s.newest.episode})", { onPlay(s, s.episodes.size - 1) }, primary = true, focusRequester = playFr)
                         if (hasHistory && resumeEp.id != s.newest.id) {
                             TvButton("Resume Ep ${resumeEp.episode}", { onPlay(s, s.episodes.indexOf(resumeEp)) })
                         }
@@ -445,6 +445,51 @@ fun SearchScreen(series: List<Series>, videos: List<Video>, onSeries: (Series) -
                 items(web, key = { "w" + it.id }) { v ->
                     MediaCard(v.thumb, v.title, v.series, { onVideo(v) }, Modifier.fillMaxWidth())
                 }
+            }
+        }
+    }
+}
+
+
+// ------------------------------------------------------------------ My Library (My List / Watch History, like ARY Plus)
+
+@Composable
+fun LibraryScreen(series: List<Series>, onSeries: (Series) -> Unit) {
+    val progress by Repo.progress.collectAsState()
+    val favs by Repo.favorites.collectAsState()
+    val seen by Repo.seen.collectAsState()
+    val channels by Repo.channels.collectAsState()
+    val chName = remember(channels) { channels.associate { it.id to it.title } }
+    var tab by remember { mutableStateOf(0) }
+    val myList = remember(series, favs) { series.filter { it.key in favs } }
+    val history = remember(series, progress) {
+        series.mapNotNull { s ->
+            val t = s.episodes.mapNotNull { progress[it.id]?.updated }.maxOrNull() ?: return@mapNotNull null
+            s to t
+        }.sortedByDescending { it.second }.map { it.first }
+    }
+    val list = if (tab == 0) myList else history
+    Column(Modifier.fillMaxSize().padding(horizontal = C.margin)) {
+        Txt("My Library", 28, bold = true, modifier = Modifier.padding(top = 8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 12.dp)) {
+            Chip("My List (${myList.size})", tab == 0) { tab = 0 }
+            Chip("Watch History (${history.size})", tab == 1) { tab = 1 }
+        }
+        if (list.isEmpty()) {
+            Centered { Txt(if (tab == 0) "Nothing in My List yet - add dramas from their details page." else "Nothing watched yet.", 18, C.sub) }
+        } else LazyVerticalGrid(
+            columns = GridCells.Fixed(gridColumns()),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(top = 6.dp, bottom = 40.dp),
+        ) {
+            items(list, key = { it.key }) { s ->
+                val n = s.newEpisodes(progress, seen)
+                MediaCard(
+                    s.thumb, s.title, "Latest: Ep ${s.newest.episode}" + (chName[s.channelId]?.let { "  -  $it" } ?: ""),
+                    { onSeries(s) }, Modifier.fillMaxWidth(),
+                    badge = if (n > 0) (if (n == 1) "NEW EP" else "$n NEW") else null,
+                )
             }
         }
     }
