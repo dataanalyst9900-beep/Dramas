@@ -43,6 +43,7 @@ object ProxyManager {
 
     /** Which country does the world see when going through the proxy? */
     fun test(): String = try {
+        if (current == null) return "No proxy entered, so this went direct (your normal connection). Type a proxy above first."
         val u = java.net.URL("https://ipwho.is/")
         val c = (current?.let { u.openConnection(it) } ?: u.openConnection()) as java.net.HttpURLConnection
         c.connectTimeout = 12000; c.readTimeout = 12000
