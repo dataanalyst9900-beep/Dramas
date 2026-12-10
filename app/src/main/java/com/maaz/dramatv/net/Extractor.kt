@@ -86,7 +86,7 @@ object Extractor {
         if (ready) return
         synchronized(this) {
             if (!ready) {
-                NewPipe.init(HttpDownloader(), Localization("en", "US"), ContentCountry("US"))
+                NewPipe.init(HttpDownloader(), Localization("en", "US"), ContentCountry("PK"))
                 ready = true
             }
         }

@@ -116,9 +116,10 @@ object Repo {
                 )
             }
         } catch (e: Exception) { }
-        if (!prefs.getBoolean("aryVpnSet", false)) {
-            channels.value = channels.value.map { if (DefaultVpn.isAry(it.title)) it.copy(useVpn = true) else it }
-            prefs.edit().putBoolean("aryVpnSet", true).apply()
+        if (!prefs.getBoolean("aryVpnOff", false)) {
+            // ARY Digital HD plays fine from Pakistan (tested in the browser); the dead tunnel was what broke it
+            channels.value = channels.value.map { if (DefaultVpn.isAry(it.title)) it.copy(useVpn = false) else it }
+            prefs.edit().putBoolean("aryVpnOff", true).apply()
             saveChannels()
         }
         try {
@@ -234,7 +235,7 @@ object Repo {
     }
 
     private fun finishAdd(ch0: Channel, category: String, how: String): String {
-        val ch = if (DefaultVpn.isAry(ch0.title)) ch0.copy(useVpn = true) else ch0
+        val ch = ch0
         if (channels.value.any { it.id == ch.id }) return "\"${ch.title}\" is already added"
         channels.value = channels.value + ch
         saveChannels()
