@@ -9,7 +9,7 @@ data class Channel(
     val useVpn: Boolean = false,
 )
 
-val CATEGORIES = listOf("Dramas", "News", "Sports", "Vloggers", "Shows", "Music", "Other")
+val CATEGORIES = listOf("Dramas", "News", "Cartoons", "Movies", "Punjabi", "Sports", "Vloggers", "Shows", "Music", "Other")
 
 data class Video(
     val id: String,

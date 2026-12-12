@@ -44,6 +44,7 @@ sealed interface Screen {
     data object Dramas : Screen
     data object Library : Screen
     data object Channels : Screen
+    data object Manage : Screen
     data object Discover : Screen
     data object Search : Screen
     data object Settings : Screen
@@ -54,8 +55,18 @@ sealed interface Screen {
     data class Player(val queue: List<String>, val index: Int) : Screen
 }
 
+/** Everything is drawn a little smaller (more on screen): the size is a Settings choice. */
 @Composable
 fun App() {
+    val scale by Repo.uiScale.collectAsState()
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * scale, d.fontScale),
+    ) { AppBody() }
+}
+
+@Composable
+private fun AppBody() {
     val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
     val current = stack.last()
     val videos by Repo.videos.collectAsState()
@@ -151,13 +162,14 @@ fun App() {
 
     val navSelected: Screen = when (current) {
         is Screen.Vpn, is Screen.Phone -> Screen.Settings
+        is Screen.Manage, is Screen.Category -> Screen.Channels
         is Screen.Detail -> stack.lastOrNull { it is Screen.Home || it is Screen.Dramas || it is Screen.Library || it is Screen.Search || it is Screen.Category } ?: Screen.Home
         else -> current
     }
 
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-        TopNav(navSelected, otherCats) { tab(it) }
+        TopNav(navSelected, emptyList()) { tab(it) }
         UpdateBanner()
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (current) {
@@ -172,7 +184,14 @@ fun App() {
                 )
                 is Screen.Library -> LibraryScreen(series) { push(Screen.Detail(it.key)) }
                 is Screen.Dramas -> DramasScreen(series, { push(Screen.Detail(it.key)) }, { tab(Screen.Channels) })
-                is Screen.Channels -> ChannelsScreen(series, videos) { push(Screen.Phone) }
+                is Screen.Channels -> ChannelsBoard(
+                    series, videos,
+                    onManage = { push(Screen.Manage) },
+                    onDiscover = { tab(Screen.Discover) },
+                    onSeries = { push(Screen.Detail(it.key)) },
+                    onPlayVideos = { l, i -> playQueue(l, i) },
+                )
+                is Screen.Manage -> ChannelsScreen(series, videos) { push(Screen.Phone) }
                 is Screen.Discover -> DiscoverScreen()
                 is Screen.Search -> SearchScreen(series, videos, { push(Screen.Detail(it.key)) }, { playVideo(it) })
                 is Screen.Settings -> SettingsScreen({ push(Screen.Vpn) }, { push(Screen.Phone) })
@@ -238,17 +257,17 @@ private fun ExitDialog(onStay: () -> Unit, onExit: () -> Unit) {
 @Composable
 private fun TopNav(selected: Screen, cats: List<String>, onSelect: (Screen) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = C.margin, vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(horizontal = C.margin, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Txt("My", 30, C.accent, true)
         Txt("TV", 30, C.text, true)
         Spacer(Modifier.width(36.dp))
         // text tabs with a turquoise underline for the active one; they scroll sideways when there are many categories
-        val tabs = listOf<Pair<String, Screen>>("Home" to Screen.Home, "Dramas" to Screen.Dramas)
-            .plus(cats.map { it to Screen.Category(it) })
-            .plus(listOf("My Library" to Screen.Library))
-            .plus(listOf("Discover" to Screen.Discover, "Channels" to Screen.Channels))
+        val tabs = listOf<Pair<String, Screen>>(
+            "Home" to Screen.Home, "Channels" to Screen.Channels, "Dramas" to Screen.Dramas,
+            "My Library" to Screen.Library, "Discover" to Screen.Discover,
+        )
         androidx.compose.foundation.lazy.LazyRow(
             Modifier.weight(1f),
             horizontalArrangement = Arrangement.spacedBy(6.dp),

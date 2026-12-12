@@ -60,7 +60,7 @@ object C {
     val sub = Color(0xFFB4A9C2)
     val green = accent                  // older name for the same accent
     val onAccent = Color(0xFFFFFFFF)
-    val margin = 56.dp
+    val margin = 40.dp
 }
 
 @Composable
@@ -364,13 +364,18 @@ fun ProgressLoader(
     fraction: Float, label: String, modifier: Modifier = Modifier.width(360.dp),
     color: Color = C.accent,
 ) {
-    val f by animateFloatAsState(fraction.coerceIn(0f, 1f), androidx.compose.animation.core.tween(350), label = "load")
+    // ease-out: the first part of the work shows as quick visible progress instead of a slow crawl
+    val f by animateFloatAsState(1f - (1f - fraction.coerceIn(0f, 1f)).let { it * it }, androidx.compose.animation.core.tween(180), label = "load")
+    val ticks = 24
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x33FFFFFF))) {
-            Box(
-                Modifier.fillMaxWidth(f).fillMaxHeight().clip(RoundedCornerShape(3.dp))
-                    .background(Brush.horizontalGradient(listOf(color.copy(alpha = 0.55f), color)))
-            )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            for (i in 0 until ticks) {
+                val on = f * ticks > i + 0.01f
+                Box(
+                    Modifier.weight(1f).height(if (on) 14.dp else 10.dp).clip(RoundedCornerShape(2.dp))
+                        .background(if (on) color else Color(0x33FFFFFF)).align(Alignment.CenterVertically)
+                )
+            }
         }
         Row(Modifier.fillMaxWidth()) {
             Txt(label, 14, C.sub, maxLines = 1, modifier = Modifier.weight(1f))

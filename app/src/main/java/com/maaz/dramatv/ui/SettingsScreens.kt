@@ -61,6 +61,18 @@ fun SettingsScreen(onVpn: () -> Unit, onPhone: () -> Unit) {
 
         if (tab == "General") UpdateSection()
 
+        if (tab == "General") {
+            val sc by Repo.uiScale.collectAsState()
+            Section("Screen size") {
+                Txt("Smaller shows more on screen at once; larger is easier to read from far away.", 15, C.sub)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf("Large" to 1.0f, "Medium" to 0.85f, "Compact" to 0.75f, "Extra compact" to 0.65f).forEach { (n, v) ->
+                        Chip(n, kotlin.math.abs(sc - v) < 0.02f) { Repo.setUiScale(v) }
+                    }
+                }
+            }
+        }
+
         if (tab == "General") Section("Library") {
             Txt(
                 "When a channel uploads a teaser such as \"Episode 13 Teaser\", it is kept out of the episode list and " +

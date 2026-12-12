@@ -161,26 +161,7 @@ fun HomeScreen(
     val more = remember(series, latest) { val l = latest.map { it.key }.toSet(); series.filter { it.key !in l }.take(20) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        // featured: what you were watching, else the newest drama (real artwork and data only)
-        val r0 = resume.firstOrNull()
-        val s0 = latest.firstOrNull()
-        if (r0 != null) {
-            val left = r0.prog?.let { ((it.dur - it.pos) / 60).coerceAtLeast(1) }
-            Hero(
-                r0.ep.bigThumb, "CONTINUE WATCHING", r0.series.title,
-                "Episode ${r0.ep.episode}" + (left?.let { "  -  $it min left" } ?: "") + (chName[r0.series.channelId]?.let { "  -  $it" } ?: ""),
-                if (r0.prog != null) "Resume" else "Play",
-                { onPlayFrom(r0.series, r0.index) }, { onSeries(r0.series) },
-            )
-        } else if (s0 != null) {
-            Hero(
-                s0.bigThumb, if (badge(s0) != null) "NEW EPISODE" else "LATEST", s0.title,
-                "Episode ${s0.newest.episode}" + (chName[s0.channelId]?.let { "  -  $it" } ?: "") + "  -  ${s0.episodes.size} episodes",
-                "Play latest", { onPlayFrom(s0, s0.episodes.size - 1) }, { onSeries(s0) },
-            )
-        } else {
-            Spacer(Modifier.height(8.dp))
-        }
+        Spacer(Modifier.height(4.dp))
         if (resume.isNotEmpty()) HomeRail("Continue Watching") {
             items(resume, key = { "r" + it.series.key }) { r ->
                 val p = r.prog
@@ -191,8 +172,8 @@ fun HomeScreen(
                 )
             }
         }
-        if (series.isNotEmpty()) HomeRail(if (followed.isNotEmpty()) "Latest Episodes" else "Latest Uploads", { onSeeAll(Screen.Dramas) }) {
-            items(latest.take(20), key = { "l" + it.key }) { s ->
+        if (series.isNotEmpty()) HomeRail("New Episodes", { onSeeAll(Screen.Dramas) }) {
+            items(latest.take(14), key = { "l" + it.key }) { s ->
                 MediaCard(
                     s.thumb, s.title, "Ep ${s.newest.episode}" + (chName[s.channelId]?.let { "  -  $it" } ?: ""),
                     { onSeries(s) }, Modifier.width(cw), badge = badge(s),
@@ -202,23 +183,6 @@ fun HomeScreen(
         if (myList.isNotEmpty()) HomeRail("My List", { onSeeAll(Screen.Library) }) {
             items(myList, key = { "m" + it.key }) { s ->
                 MediaCard(s.thumb, s.title, "Ep ${s.newest.episode}", { onSeries(s) }, Modifier.width(cw), badge = badge(s))
-            }
-        }
-        if (more.isNotEmpty()) HomeRail("More Dramas", { onSeeAll(Screen.Dramas) }) {
-            items(more, key = { "d" + it.key }) { s ->
-                MediaCard(s.thumb, s.title, "${s.episodes.size} episodes", { onSeries(s) }, Modifier.width(cw))
-            }
-        }
-        catRows.forEach { (cat, l) ->
-            HomeRail(cat, { onSeeAll(Screen.Category(cat)) }) {
-                items(l.size, key = { "c$cat" + l[it].id }) { i ->
-                    val v = l[i]
-                    MediaCard(
-                        v.thumb, v.title, chName[v.channelId] ?: "",
-                        { onPlayVideos(l, i) }, Modifier.width(cw),
-                        frac = progress[v.id]?.fraction ?: 0f,
-                    )
-                }
             }
         }
     }
