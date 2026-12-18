@@ -462,15 +462,8 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             if (r == null) {
                 // fall back to the web players, and say why
                 nativeErr = failure?.let { Extractor.explain(it) } ?: "no stream found"
-                if (isLive) {
-                    // live news is a stream, not a file: when the direct route is refused, YouTube's own live player still works
-                    notice = "Opening the live player..."
-                    nativeMode = false
-                    return@LaunchedEffect
-                }
-                loading = false
-                error = "This video couldn't be opened: $nativeErr."
-                overlay = true
+                // YouTube sometimes refuses the direct route ("prove you're not a bot"); its own web player still works
+                nativeMode = false
                 return@LaunchedEffect
             }
             loadPct = 0.55f
@@ -530,10 +523,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             override fun onPlayerError(e: PlaybackException) {
                 // a stream address that stopped working: try the web players instead
                 nativeErr = "stream error " + e.errorCodeName + (e.cause?.message?.let { " ($it)" } ?: "")
-                if (isLive) { notice = "Opening the live player..."; nativeMode = false } else {
-                loading = false
-                error = "Playback stopped: $nativeErr."
-                overlay = true }
+                nativeMode = false
             }
         }
         exo.addListener(l)
