@@ -4,6 +4,8 @@ jobs:
   rec:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - name: KVM
@@ -22,8 +24,9 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: false
           script: bash scripts/record.sh
-      - uses: actions/upload-artifact@v4
+      - name: Publish results to branch demo-out
         if: always()
-        with:
-          name: demo
-          path: out/
+        run: |
+          [ -f out/r.mp4 ] && ffmpeg -y -loglevel error -i out/r.mp4 -c:v libx264 -crf 27 -preset veryfast -pix_fmt yuv420p out/rec.mp4 && rm out/r.mp4
+          cd out && git init -q && git checkout -q -b demo-out && git config user.email a@b.c && git config user.name ci
+          git add -A && git commit -qm demo && git push -f -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" demo-out
