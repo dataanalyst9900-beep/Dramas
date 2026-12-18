@@ -301,6 +301,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
     val vpnState by VpnManager.state.collectAsState()
     val exo = remember {
         ExoPlayer.Builder(ctx)
+            .setReleaseTimeoutMs(150)
             .setLoadControl(
                 androidx.media3.exoplayer.DefaultLoadControl.Builder()
                     .setBufferDurationsMs(25_000, 90_000, 1_500, 3_000).build()
@@ -458,7 +459,8 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
                     var last: Throwable? = null
                     var res: Extractor.Resolved? = null
                     for (a in 0 until 4) {
-                        try { res = Extractor.resolve(video.id); break } catch (e: Throwable) {
+                        try { res = kotlinx.coroutines.runInterruptible { Extractor.resolve(video.id) }; break } catch (e: Throwable) {
+                            if (e is kotlinx.coroutines.CancellationException) throw e
                             last = e
                             if (e is org.schabi.newpipe.extractor.exceptions.GeographicRestrictionException || e is org.schabi.newpipe.extractor.exceptions.PrivateContentException) break
                             if (a < 3) kotlinx.coroutines.delay(2000L * (a + 1))
@@ -634,7 +636,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
         }
     }
 
-    BackHandler { if (scrub != null) { scrub = null; flash = "" } else onExit() }
+    BackHandler { if (scrub != null) { scrub = null; flash = "" } else { try { exo.stop() } catch (e: Exception) { }; onExit() } }
 
     Box(
         Modifier
