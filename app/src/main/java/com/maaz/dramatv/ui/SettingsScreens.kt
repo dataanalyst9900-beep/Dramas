@@ -118,6 +118,10 @@ fun SettingsScreen(onVpn: () -> Unit, onPhone: () -> Unit) {
             )
         }
 
+        if (tab == "General") Section("Channels") {
+            Txt("Add, remove, rename and reorder channels, or add by typing on your phone.", 15, C.sub)
+            TvButton("Manage channels", onVpn, primary = true)
+        }
         if (tab == "Network" && false) Section("") {
         }
 

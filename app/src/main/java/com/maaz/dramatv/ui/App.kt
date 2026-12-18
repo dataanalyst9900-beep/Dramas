@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,6 +46,7 @@ sealed interface Screen {
     data object Library : Screen
     data object Channels : Screen
     data object Manage : Screen
+    data class ChannelPage(val id: String) : Screen
     data object Discover : Screen
     data object Search : Screen
     data object Settings : Screen
@@ -162,39 +164,46 @@ private fun AppBody() {
 
     val navSelected: Screen = when (current) {
         is Screen.Vpn, is Screen.Phone -> Screen.Settings
-        is Screen.Manage, is Screen.Category -> Screen.Channels
-        is Screen.Detail -> stack.lastOrNull { it is Screen.Home || it is Screen.Dramas || it is Screen.Library || it is Screen.Search || it is Screen.Category } ?: Screen.Home
+        is Screen.Manage -> Screen.Settings
+        is Screen.ChannelPage -> stack.lastOrNull { it is Screen.Home || it is Screen.Category } ?: Screen.Home
+        is Screen.Detail -> stack.lastOrNull { it is Screen.Home || it is Screen.Library || it is Screen.Search || it is Screen.Category } ?: Screen.Home
         else -> current
     }
 
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize()) {
-        TopNav(navSelected, emptyList()) { tab(it) }
+    androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
+        SideRail(navSelected, RAIL, { tab(it) })
+        Column(Modifier.weight(1f).fillMaxHeight()) {
         UpdateBanner()
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (current) {
-                is Screen.Category -> CategoryScreen(current.name) { l, i -> playQueue(l, i) }
-                is Screen.Home -> HomeScreen(
-                    series,
+                is Screen.Category -> Board(
+                    current.name, series, videos,
                     onSeries = { push(Screen.Detail(it.key)) },
                     onPlayFrom = { s, i -> playSeries(s, i) },
-                    onChannels = { tab(Screen.Channels) },
                     onPlayVideos = { l, i -> playQueue(l, i) },
-                    onSeeAll = { tab(it) },
-                )
-                is Screen.Library -> LibraryScreen(series) { push(Screen.Detail(it.key)) }
-                is Screen.Dramas -> DramasScreen(series, { push(Screen.Detail(it.key)) }, { tab(Screen.Channels) })
-                is Screen.Channels -> ChannelsBoard(
-                    series, videos,
-                    onManage = { push(Screen.Manage) },
+                    onSeeAll = { push(Screen.ChannelPage(it.id)) },
                     onDiscover = { tab(Screen.Discover) },
-                    onSeries = { push(Screen.Detail(it.key)) },
-                    onPlayVideos = { l, i -> playQueue(l, i) },
                 )
+                is Screen.Home -> Board(
+                    "Dramas", series, videos,
+                    onSeries = { push(Screen.Detail(it.key)) },
+                    onPlayFrom = { s, i -> playSeries(s, i) },
+                    onPlayVideos = { l, i -> playQueue(l, i) },
+                    onSeeAll = { push(Screen.ChannelPage(it.id)) },
+                    onDiscover = { tab(Screen.Discover) },
+                )
+                is Screen.ChannelPage -> {
+                    val ch = channels.firstOrNull { it.id == current.id }
+                    if (ch != null) ChannelPage(ch, series, videos, { push(Screen.Detail(it.key)) }, { l, i -> playQueue(l, i) })
+                }
+                is Screen.Library -> LibraryScreen(series) { push(Screen.Detail(it.key)) }
+                is Screen.Dramas -> Unit
+                is Screen.Channels -> Unit
                 is Screen.Manage -> ChannelsScreen(series, videos) { push(Screen.Phone) }
                 is Screen.Discover -> DiscoverScreen()
                 is Screen.Search -> SearchScreen(series, videos, { push(Screen.Detail(it.key)) }, { playVideo(it) })
-                is Screen.Settings -> SettingsScreen({ push(Screen.Vpn) }, { push(Screen.Phone) })
+                is Screen.Settings -> SettingsScreen({ push(Screen.Manage) }, { push(Screen.Phone) })
                 is Screen.Vpn -> VpnScreen { push(Screen.Phone) }
                 is Screen.Phone -> PhoneScreen()
                 is Screen.Detail -> {
@@ -209,6 +218,8 @@ private fun AppBody() {
                 is Screen.Player -> {}
             }
         }
+        }
+    }
     }
     if (confirmExit) {
         ExitDialog(onStay = { confirmExit = false }, onExit = { (ctx as? Activity)?.finish() })
@@ -323,3 +334,16 @@ private fun NavIcon(kind: String, selected: Boolean, onClick: () -> Unit) {
         }
     }
 }
+
+private val RAIL = listOf(
+    RailItem("search", "Search", Screen.Search),
+    RailItem("tv", "Dramas", Screen.Home),
+    RailItem("cartoon", "Cartoons", Screen.Category("Cartoons")),
+    RailItem("vlog", "Vlogs", Screen.Category("Vloggers")),
+    RailItem("info", "Learn", Screen.Category("Informative")),
+    RailItem("movie", "Punjabi", Screen.Category("Punjabi")),
+    RailItem("news", "News", Screen.Category("News")),
+    RailItem("list", "My List", Screen.Library),
+    RailItem("add", "Add", Screen.Discover),
+    RailItem("settings", "Settings", Screen.Settings),
+)

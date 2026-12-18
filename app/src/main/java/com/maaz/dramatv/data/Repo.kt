@@ -51,6 +51,7 @@ object Repo {
     /** Channel order is the saved order of [channels]; with auto-sort on, the most-watched channels float to the top. */
     val autoSort = MutableStateFlow(false)
     val uiScale = MutableStateFlow(0.75f)
+    val sortModes = MutableStateFlow<Map<String, String>>(emptyMap())
     private val useCounts = HashMap<String, Int>()
     fun usesOf(id: String): Int = useCounts[id] ?: 0
 
@@ -80,6 +81,7 @@ object Repo {
         playTeasers.value = prefs.getBoolean("teasers", true)
         autoSort.value = prefs.getBoolean("autoSort", false)
         uiScale.value = prefs.getFloat("uiScale", 0.75f)
+        sortModes.value = prefs.all.filterKeys { it.startsWith("sort_") }.mapKeys { it.key.removePrefix("sort_") }.mapValues { it.value.toString() }
         favorites.value = (prefs.getStringSet("favs", emptySet()) ?: emptySet()).toSet()
         try {
             val o = JSONObject(prefs.getString("seen", "{}") ?: "{}")
@@ -166,6 +168,7 @@ object Repo {
     fun setCustomDomains(v: String) { customDomains.value = v; prefs.edit().putString("domains", v).apply() }
     fun setVpnConfig(v: String) { vpnConfig.value = v; prefs.edit().putString("vpnConf", v).apply() }
     fun setProxy(v: String) { proxy.value = v.trim(); prefs.edit().putString("proxy", v.trim()).apply(); com.maaz.dramatv.net.ProxyManager.apply(v) }
+    fun setSort(cat: String, mode: String) { sortModes.value = sortModes.value + (cat to mode); prefs.edit().putString("sort_$cat", mode).apply() }
     fun setUiScale(v: Float) { uiScale.value = v; prefs.edit().putFloat("uiScale", v).apply() }
     fun setVpnPerApp(v: Boolean) { vpnPerApp.value = v; prefs.edit().putBoolean("vpnPerApp", v).apply() }
 
