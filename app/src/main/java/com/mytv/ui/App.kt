@@ -253,19 +253,40 @@ private fun Splash() {
 private fun ExitDialog(onStay: () -> Unit, onExit: () -> Unit) {
     val stayFr = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { try { stayFr.requestFocus() } catch (e: Exception) { } }
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
     Box(
-        Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xCC000000)),
+        Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xD9000000)),
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.background(C.surface, androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(32.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            Modifier.width(520.dp).clip(shape)
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(0xFF2E2140), androidx.compose.ui.graphics.Color(0xFF1C1324))))
+                .border(androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0x33FFFFFF)), shape)
+                .padding(horizontal = 36.dp, vertical = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Txt("Close MyTV?", 28, bold = true)
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                TvButton("Stay", onStay, primary = true, focusRequester = stayFr)
-                TvButton("Close app", onExit)
+            Row {
+                Txt("My", 34, C.accent, true)
+                Txt("TV", 34, androidx.compose.ui.graphics.Color.White, true)
+            }
+            Spacer(Modifier.height(6.dp))
+            Txt("Leaving already?", 24, bold = true)
+            Txt("Your place in every drama is saved.", 15, C.sub)
+            Spacer(Modifier.height(18.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Focusable(onStay, Modifier.weight(1f).height(54.dp), androidx.compose.foundation.shape.RoundedCornerShape(14.dp), stayFr) { f ->
+                    Box(
+                        Modifier.fillMaxSize().background(if (f) androidx.compose.ui.graphics.Color(0xFFFF2A32) else C.accent),
+                        contentAlignment = Alignment.Center,
+                    ) { Txt("Keep watching", 18, androidx.compose.ui.graphics.Color.White, true) }
+                }
+                Focusable(onExit, Modifier.weight(1f).height(54.dp), androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) { f ->
+                    Box(
+                        Modifier.fillMaxSize().background(if (f) androidx.compose.ui.graphics.Color(0x55FFFFFF) else androidx.compose.ui.graphics.Color(0x26FFFFFF)),
+                        contentAlignment = Alignment.Center,
+                    ) { Txt("Close app", 18, androidx.compose.ui.graphics.Color.White, true) }
+                }
             }
         }
     }
