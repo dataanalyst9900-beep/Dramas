@@ -286,9 +286,9 @@ private fun Slideshow(slides: List<Slide>, height: androidx.compose.ui.unit.Dp, 
     Box(Modifier.fillMaxWidth().height(height)) {
         Crossfade(s, label = "slide") { sl -> Img(sl.image, Modifier.fillMaxSize(), sl.fallback) }
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to C.bg, 0.35f to Color(0xCC1C1324), 0.7f to Color.Transparent)))
-        Box(Modifier.fillMaxWidth().height(80.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, C.bg))))
+        Box(Modifier.fillMaxWidth().height(260.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB31C1324), C.bg))))
         Column(
-            Modifier.align(Alignment.CenterStart).padding(start = m).fillMaxWidth(0.4f),
+            Modifier.align(Alignment.BottomStart).padding(start = m, bottom = 52.dp).fillMaxWidth(0.4f),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (s.logo != null) {
