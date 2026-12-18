@@ -38,26 +38,31 @@ class RailItem(val kind: String, val label: String, val screen: Screen)
 /** Left-hand menu like Prime Video's: one icon per section, labelled so nobody has to guess. */
 @Composable
 fun SideRail(selected: Screen, items: List<RailItem>, overlay: Boolean, railFocus: androidx.compose.ui.focus.FocusRequester, onRight: () -> Boolean, onSelect: (Screen) -> Unit) {
+    val bg = if (overlay) Brush.horizontalGradient(listOf(Color(0xF0150E1C), Color(0xB0150E1C)))
+    else Brush.horizontalGradient(listOf(Color(0xFF150E1C), Color(0xFF150E1C)))
     Column(
-        Modifier.width(86.dp).fillMaxHeight().background(if (overlay) Brush.horizontalGradient(listOf(Color(0xFA150E1C), Color(0xE6150E1C), Color(0x00150E1C))) else Brush.horizontalGradient(listOf(Color(0xFF150E1C), Color(0xFF150E1C)))).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
+        Modifier.width(68.dp).fillMaxHeight().background(bg).verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Row2()
         items.forEach { it0 ->
             val on = selected == it0.screen
             Focusable(
                 { onSelect(it0.screen) },
-                Modifier.width(74.dp).onPreviewKeyEvent { e ->
+                Modifier.width(60.dp).onPreviewKeyEvent { e ->
                     if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight) onRight() else false
                 },
-                RoundedCornerShape(10.dp),
+                RoundedCornerShape(12.dp),
                 if (on) railFocus else null,
             ) { f ->
-                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    val tint = if (on || f) Color.White else Color(0xFF9A8FAA)
-                    Canvas(Modifier.size(26.dp)) { drawRailIcon(it0.kind, tint) }
-                    Txt(it0.label, 11, tint, on, maxLines = 1)
-                    Box(Modifier.padding(top = 3.dp).width(20.dp).height(3.dp).background(if (on) C.accent else Color.Transparent, RoundedCornerShape(2.dp)))
+                // selected tab = solid red tile, so you always know where you are; focus adds the white ring
+                val tint = if (on) Color.White else if (f) Color.White else Color(0xFF8E84A0)
+                Column(
+                    Modifier.fillMaxWidth().background(if (on) C.accent else if (f) Color(0x33FFFFFF) else Color.Transparent).padding(vertical = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Canvas(Modifier.size(24.dp)) { drawRailIcon(it0.kind, tint) }
+                    Txt(it0.label, 10, tint, on, maxLines = 1)
                 }
             }
         }

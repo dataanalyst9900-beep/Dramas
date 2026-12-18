@@ -181,24 +181,18 @@ private fun AppBody() {
     val toContent: () -> Boolean = {
         runCatching { entryFocus.requestFocus() }.isSuccess || fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Right)
     }
-    // the menu stays hidden for a clean screen; pressing Left at the left edge slides it in
-    var railOpen by remember { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(current) { railOpen = false }
-    androidx.compose.runtime.LaunchedEffect(railOpen) {
-        if (railOpen) { kotlinx.coroutines.delay(60); runCatching { railFocus.requestFocus() } }
-    }
-    androidx.activity.compose.BackHandler(railOpen) { railOpen = false; toContent() }
     androidx.compose.runtime.LaunchedEffect(current) {
         if (current is Screen.Home || current is Screen.Category) { kotlinx.coroutines.delay(250); runCatching { entryFocus.requestFocus() } }
     }
-    val toRail: () -> Unit = { railOpen = true }
+    val toRail: () -> Unit = { runCatching { railFocus.requestFocus() } }
     Box(Modifier.fillMaxSize().onKeyEvent { e ->
-        if (!railOpen && e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.DirectionLeft) {
-            if (!fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Left)) railOpen = true
+        if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.DirectionLeft) {
+            if (!fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Left)) toRail()
             true
         } else false
     }) {
     androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
+        if (!fullBleed) SideRail(navSelected, RAIL, false, railFocus, toContent, { tab(it) })
         Column(Modifier.weight(1f).fillMaxHeight()) {
         UpdateBanner()
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -210,7 +204,7 @@ private fun AppBody() {
                     onPlayVideos = { l, i -> playQueue(l, i) },
                     onSeeAll = { push(Screen.ChannelPage(it.id)) },
                     onDiscover = { tab(Screen.Discover) },
-                    entryFocus = entryFocus, onLeftEdge = toRail,
+                    inset = 40.dp, entryFocus = entryFocus, onLeftEdge = toRail,
                 )
                 is Screen.Home -> Board(
                     "Dramas", series, videos,
@@ -219,7 +213,7 @@ private fun AppBody() {
                     onPlayVideos = { l, i -> playQueue(l, i) },
                     onSeeAll = { push(Screen.ChannelPage(it.id)) },
                     onDiscover = { tab(Screen.Discover) },
-                    entryFocus = entryFocus, onLeftEdge = toRail,
+                    inset = 40.dp, entryFocus = entryFocus, onLeftEdge = toRail,
                 )
                 is Screen.ChannelPage -> {
                     val ch = channels.firstOrNull { it.id == current.id }
@@ -249,11 +243,7 @@ private fun AppBody() {
         }
     }
     // on the browsing pages the picture runs behind the menu, so the rail floats over it
-    if (railOpen) SideRail(
-        navSelected, RAIL, true, railFocus,
-        { railOpen = false; toContent() },
-        { railOpen = false; tab(it) },
-    )
+    if (fullBleed) SideRail(navSelected, RAIL, true, railFocus, toContent, { tab(it) })
     if (confirmExit) {
         ExitDialog(onStay = { confirmExit = false }, onExit = { (ctx as? Activity)?.finish() })
     }

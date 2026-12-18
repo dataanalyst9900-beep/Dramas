@@ -55,7 +55,7 @@ import com.mytv.data.newMark
 import com.mytv.data.resumeTarget
 import kotlinx.coroutines.delay
 
-private class Slide(val title: String, val sub: String, val tag: String, val image: String, val fallback: String, val onPlay: () -> Unit, val onInfo: (() -> Unit)?)
+private class Slide(val title: String, val sub: String, val tag: String, val image: String, val fallback: String, val onPlay: () -> Unit, val onInfo: (() -> Unit)?, val logo: String? = null, val channel: String = "")
 private class ResumeCard(val image: String, val title: String, val info: String, val frac: Float, val at: Long, val onClick: () -> Unit)
 
 val SORT_MODES = listOf("popular" to "Most popular", "watched" to "Most watched", "az" to "A - Z", "newest" to "Newest upload")
@@ -146,8 +146,9 @@ fun Board(
             val order = channels.sortedByDescending { Repo.usesOf(it.id) }
             val firsts = order.mapNotNull { chVideos[it.id]?.firstOrNull() }
             val rest = order.flatMap { chVideos[it.id].orEmpty().drop(1).take(1) }
-            (firsts + rest).take(8).map { v ->
-                Slide(v.title, if (isNews) "${chName[v.channelId] ?: ""}  -  streaming now" else "${chName[v.channelId] ?: ""}  -  ${ago(v.published)}", if (isNews) "LIVE NOW" else "NEW", v.hdThumb, v.bigThumb, { onPlayVideos(listOf(v), 0) }, null)
+            (if (isNews) firsts else firsts + rest).take(8).map { v ->
+                Slide(v.title, if (isNews) "${chName[v.channelId] ?: ""}  -  streaming now" else "${chName[v.channelId] ?: ""}  -  ${ago(v.published)}", if (isNews) "LIVE NOW" else "NEW", v.hdThumb, v.bigThumb, { onPlayVideos(listOf(v), 0) }, null,
+                    channels.firstOrNull { it.id == v.channelId }?.thumb, chName[v.channelId] ?: "")
             }
         }
     }
@@ -198,7 +199,7 @@ fun Board(
         }
     ) {
         val cw = (maxWidth - m - C.margin) / 6.3f
-        val heroH = maxHeight * 0.86f
+        val heroH = maxHeight - 96.dp
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
             item(key = "hero") {
                 if (slides.isNotEmpty()) Slideshow(slides, heroH, m, entryFocus) else Spacer(Modifier.height(8.dp))
@@ -269,21 +270,31 @@ private fun Slideshow(slides: List<Slide>, height: androidx.compose.ui.unit.Dp, 
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to C.bg, 0.35f to Color(0xCC1C1324), 0.7f to Color.Transparent)))
         Box(Modifier.fillMaxWidth().height(140.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, C.bg))))
         Column(
-            Modifier.align(Alignment.CenterStart).padding(start = m).fillMaxWidth(0.42f),
+            Modifier.align(Alignment.CenterStart).padding(start = m).fillMaxWidth(0.4f),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Txt(s.tag, 13, C.accent, true)
-            Txt(s.title, 32, bold = true, maxLines = 2)
-            Txt(s.sub, 15, C.sub, maxLines = 2)
+            if (s.logo != null) {
+                // channel first: the logo and name tell you at a glance whose picture this is
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Img(s.logo, Modifier.size(72.dp).clip(CircleShape).background(Color.White))
+                    Column {
+                        Txt(s.channel, 30, bold = true, maxLines = 1)
+                        Row(
+                            Modifier.padding(top = 4.dp).background(C.accent, RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+                        ) { Txt(s.tag, 12, C.onAccent, true) }
+                    }
+                }
+                Txt(s.title, 16, C.sub, maxLines = 1)
+            } else {
+                Txt(s.tag, 13, C.accent, true)
+                Txt(s.title, 32, bold = true, maxLines = 2)
+                Txt(s.sub, 15, C.sub, maxLines = 2)
+            }
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Focusable(
                     s.onPlay,
-                    Modifier.weight(1f).height(46.dp).onPreviewKeyEvent { e ->
-                        if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight) { idx = (idx + 1) % n; tick++; true }
-                        else if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft && idx > 0) { idx -= 1; tick++; true }
-                        else false
-                    },
+                    Modifier.weight(1f).height(46.dp),
                     RoundedCornerShape(10.dp),
                     entry,
                 ) { f ->

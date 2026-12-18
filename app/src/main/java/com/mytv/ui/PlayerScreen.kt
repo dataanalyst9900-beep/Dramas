@@ -309,6 +309,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
     val surface = remember { SurfaceView(ctx).also { exo.setVideoSurfaceView(it) } }
     val saveTick = remember { intArrayOf(0) }
     val video = queue[index]
+    val isLive = Repo.channels.value.firstOrNull { it.id == video.channelId }?.category == "News"
     val handler = remember { Handler(Looper.getMainLooper()) }
     val rootFr = remember { FocusRequester() }
     val playFr = remember { FocusRequester() }
@@ -461,6 +462,12 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             if (r == null) {
                 // fall back to the web players, and say why
                 nativeErr = failure?.let { Extractor.explain(it) } ?: "no stream found"
+                if (isLive) {
+                    // live news is a stream, not a file: when the direct route is refused, YouTube's own live player still works
+                    notice = "Opening the live player..."
+                    nativeMode = false
+                    return@LaunchedEffect
+                }
                 loading = false
                 error = "This video couldn't be opened: $nativeErr."
                 overlay = true
@@ -470,6 +477,14 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             story = r.story
             val http = DefaultHttpDataSource.Factory().setUserAgent(STREAM_UA).setAllowCrossProtocolRedirects(true)
                 .setConnectTimeoutMs(10_000).setReadTimeoutMs(15_000)
+            if (r.hls) {
+                exo.setMediaSource(androidx.media3.exoplayer.hls.HlsMediaSource.Factory(http).createMediaSource(MediaItem.fromUri(r.video)))
+                exo.prepare()
+                exo.play()
+                loadPct = 1f
+                loading = false
+                return@LaunchedEffect
+            }
             val f = ProgressiveMediaSource.Factory(com.mytv.net.ChunkedDataSource.Factory(http))
             val vs = f.createMediaSource(MediaItem.fromUri(r.video))
             exo.setMediaSource(if (r.audio != null) MergingMediaSource(vs, f.createMediaSource(MediaItem.fromUri(r.audio))) else vs)
@@ -515,9 +530,10 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             override fun onPlayerError(e: PlaybackException) {
                 // a stream address that stopped working: try the web players instead
                 nativeErr = "stream error " + e.errorCodeName + (e.cause?.message?.let { " ($it)" } ?: "")
+                if (isLive) { notice = "Opening the live player..."; nativeMode = false } else {
                 loading = false
                 error = "Playback stopped: $nativeErr."
-                overlay = true
+                overlay = true }
             }
         }
         exo.addListener(l)

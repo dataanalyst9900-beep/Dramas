@@ -62,6 +62,7 @@ dependencies {
     implementation("com.wireguard.android:tunnel:1.0.20230706")
     // built-in fast player (ExoPlayer) + stream extractor, so videos play without YouTube's embedded page
     implementation("androidx.media3:media3-exoplayer:1.4.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.5")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.2")
 }

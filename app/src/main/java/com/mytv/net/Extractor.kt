@@ -67,7 +67,7 @@ class Storyboard(
 }
 
 object Extractor {
-    class Resolved(val video: String, val audio: String?, val label: String, val story: Storyboard?)
+    class Resolved(val video: String, val audio: String?, val label: String, val story: Storyboard?, val hls: Boolean = false)
 
     /** Plain-language reason a video could not be opened. */
     fun explain(e: Throwable): String = when (e) {
@@ -103,6 +103,9 @@ object Extractor {
                 Storyboard(it.urls, it.frameWidth, it.frameHeight, it.totalCount, it.durationPerFrame, it.framesPerPageX, it.framesPerPageY)
             }
         } catch (e: Exception) { null }
+        // a live broadcast has no separate files: YouTube serves it as an HLS playlist
+        val live = try { info.hlsUrl } catch (e: Exception) { null }
+        if (!live.isNullOrBlank()) return Resolved(live, null, "LIVE", null, true)
         val vo = info.videoOnlyStreams.filter { it.isUrl && it.format == MediaFormat.MPEG_4 && it.height <= 1080 }.maxByOrNull { it.height }
         val au = info.audioStreams.filter { it.isUrl && it.format == MediaFormat.M4A }.maxByOrNull { it.averageBitrate }
         if (vo != null && au != null) return Resolved(vo.content, au.content, "${vo.height}p", story)

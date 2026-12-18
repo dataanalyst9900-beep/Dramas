@@ -123,16 +123,18 @@ fun DetailScreen(
     val playFr = remember { androidx.compose.ui.focus.FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(s.key) { try { playFr.requestFocus() } catch (e: Exception) { } }
     val cw = cardWidth()
-    val heroH = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.42f).dp
+    val sc by Repo.uiScale.collectAsState()
+    // the screen height in the app's own (scaled) units, so the picture really is a big 16:9 header
+    val heroH = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp / sc * 0.62f).dp
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
         item {
             Box(Modifier.fillMaxWidth().height(heroH)) {
-                Img(s.bigThumb, Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.62f).fillMaxHeight())
-                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(0.3f to C.bg, 0.65f to Color(0x991C1324), 1f to Color.Transparent)))
-                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.65f to Color.Transparent, 1f to C.bg)))
+                Img(s.newest.hdThumb, Modifier.fillMaxSize(), s.newest.bigThumb)
+                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to C.bg, 0.4f to Color(0xCC1C1324), 0.75f to Color.Transparent)))
+                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.6f to Color.Transparent, 1f to C.bg)))
                 Column(
-                    Modifier.align(Alignment.CenterStart).padding(start = C.margin).fillMaxWidth(0.55f),
+                    Modifier.align(Alignment.BottomStart).padding(start = C.margin, bottom = 24.dp).fillMaxWidth(0.6f),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Txt(s.title, 32, bold = true, maxLines = 2)
@@ -144,8 +146,6 @@ fun DetailScreen(
                         if (hasHistory && resumeEp.id != s.newest.id) {
                             TvButton("Resume Ep ${resumeEp.episode}", { onPlay(s, s.episodes.indexOf(resumeEp)) })
                         }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         TvButton("From Ep ${s.first.episode}", { onPlay(s, 0) })
                         TvButton(if (inList) "In My List" else "+ My List", { Repo.toggleFavorite(s.key, s.newest.episode ?: 0) })
                     }

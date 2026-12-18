@@ -51,7 +51,7 @@ object Repo {
 
     /** Channel order is the saved order of [channels]; with auto-sort on, the most-watched channels float to the top. */
     val autoSort = MutableStateFlow(false)
-    val uiScale = MutableStateFlow(0.8f)
+    val uiScale = MutableStateFlow(0.9f)
     val sortModes = MutableStateFlow<Map<String, String>>(emptyMap())
     private val useCounts = HashMap<String, Int>()
     fun usesOf(id: String): Int = useCounts[id] ?: 0
@@ -81,8 +81,8 @@ object Repo {
         proxy.value = prefs.getString("proxy", "") ?: ""
         playTeasers.value = prefs.getBoolean("teasers", true)
         autoSort.value = prefs.getBoolean("autoSort", false)
-        if (!prefs.getBoolean("scaleV3", false)) { prefs.edit().putFloat("uiScale", 0.8f).putBoolean("scaleV3", true).apply() }   // roomy 1080p layout like Netflix
-        uiScale.value = prefs.getFloat("uiScale", 0.8f)
+        if (!prefs.getBoolean("scaleV4", false)) { prefs.edit().putFloat("uiScale", 0.9f).putBoolean("scaleV4", true).apply() }
+        uiScale.value = prefs.getFloat("uiScale", 0.9f)
         sortModes.value = prefs.all.filterKeys { it.startsWith("sort_") }.mapKeys { it.key.removePrefix("sort_") }.mapValues { it.value.toString() }
         favorites.value = (prefs.getStringSet("favs", emptySet()) ?: emptySet()).toSet()
         try {
