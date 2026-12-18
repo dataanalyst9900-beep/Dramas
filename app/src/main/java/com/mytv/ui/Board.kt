@@ -313,7 +313,13 @@ private fun Slideshow(slides: List<Slide>, height: androidx.compose.ui.unit.Dp, 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Focusable(
                     s.onPlay,
-                    Modifier.weight(1f).height(46.dp),
+                    Modifier.weight(1f).height(46.dp).onPreviewKeyEvent { e ->
+                        // Left / Right flip through the slides (Right goes to More Info first when there is one)
+                        if (e.type != KeyEventType.KeyDown) false
+                        else if (e.key == Key.DirectionRight && s.onInfo == null) { idx = (idx + 1) % n; tick++; true }
+                        else if (e.key == Key.DirectionLeft && idx > 0) { idx -= 1; tick++; true }
+                        else false
+                    },
                     RoundedCornerShape(10.dp),
                     entry,
                 ) { f ->
@@ -321,7 +327,13 @@ private fun Slideshow(slides: List<Slide>, height: androidx.compose.ui.unit.Dp, 
                         Txt("Play Now", 18, Color(0xFF111111), true)
                     }
                 }
-                if (s.onInfo != null) Focusable(s.onInfo, Modifier.width(120.dp).height(46.dp), RoundedCornerShape(10.dp)) { f ->
+                if (s.onInfo != null) Focusable(
+                    s.onInfo,
+                    Modifier.width(120.dp).height(46.dp).onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight) { idx = (idx + 1) % n; tick++; true } else false
+                    },
+                    RoundedCornerShape(10.dp),
+                ) { f ->
                     Box(Modifier.fillMaxSize().background(if (f) Color(0x66FFFFFF) else Color(0x33FFFFFF)), contentAlignment = Alignment.Center) {
                         Txt("More Info", 16, bold = true)
                     }
