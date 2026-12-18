@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.size
 import com.mytv.data.Repo
@@ -375,7 +376,7 @@ fun NetflixSpinner(size: androidx.compose.ui.unit.Dp = 64.dp, color: Color = C.a
     androidx.compose.foundation.Canvas(modifier.size(size)) {
         val w = this.size.minDimension * 0.1f
         val brush = Brush.sweepGradient(listOf(Color.Transparent, color.copy(alpha = 0.15f), color), center)
-        androidx.compose.ui.graphics.drawscope.rotate(deg, center) {
+        rotate(deg, center) {
             drawArc(
                 brush, 0f, 340f, false,
                 topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
