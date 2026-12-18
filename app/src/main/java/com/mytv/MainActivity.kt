@@ -25,6 +25,11 @@ class MainActivity : ComponentActivity() {
             old?.uncaughtException(t, e)
         }
         Repo.init(this)
+        // AdGuard DNS is switched on automatically once the one-time adb permission has been granted
+        try {
+            val pr = getSharedPreferences("dramatv", MODE_PRIVATE)
+            if (pr.getBoolean("adguardAuto", true) && com.mytv.net.AdGuard.canWrite(this) && !com.mytv.net.AdGuard.isOn(this)) com.mytv.net.AdGuard.set(this, true)
+        } catch (e: Exception) { }
         RemoteHost.start(this)
         Remote.keySink = { code -> runOnUiThread { handleRemoteKey(code) } }
         setContent {

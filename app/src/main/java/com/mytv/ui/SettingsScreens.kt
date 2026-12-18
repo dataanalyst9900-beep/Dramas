@@ -60,6 +60,23 @@ fun SettingsScreen(onVpn: () -> Unit, onPhone: () -> Unit) {
         }
 
         if (tab == "General") UpdateSection()
+        if (tab == "General") {
+            val actx = androidx.compose.ui.platform.LocalContext.current
+            var dnsOn by remember { mutableStateOf(com.mytv.net.AdGuard.isOn(actx)) }
+            val can = com.mytv.net.AdGuard.canWrite(actx)
+            Section("Ad blocking (AdGuard DNS)") {
+                Txt(
+                    if (dnsOn) "On - ads and trackers are blocked for every app on this TV." else if (can) "Off." else "Needs a one-time permission. Run this once from your computer, then reopen the app:",
+                    16, C.sub,
+                )
+                if (!can) Txt(com.mytv.net.AdGuard.GRANT, 15)
+                if (can) TvButton(if (dnsOn) "Turn off" else "Turn on", {
+                    val want = !dnsOn
+                    actx.getSharedPreferences("dramatv", android.content.Context.MODE_PRIVATE).edit().putBoolean("adguardAuto", want).apply()
+                    if (com.mytv.net.AdGuard.set(actx, want)) dnsOn = want
+                })
+            }
+        }
 
         if (tab == "General") {
             val sc by Repo.uiScale.collectAsState()
