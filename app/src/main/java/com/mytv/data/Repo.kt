@@ -82,7 +82,7 @@ object Repo {
         proxy.value = prefs.getString("proxy", "") ?: ""
         playTeasers.value = prefs.getBoolean("teasers", true)
         autoSort.value = prefs.getBoolean("autoSort", false)
-        if (!prefs.getBoolean("scaleV4", false)) { prefs.edit().putFloat("uiScale", 0.9f).putBoolean("scaleV4", true).apply() }
+        if (!prefs.getBoolean("scaleV5", false)) { prefs.edit().putFloat("uiScale", 1.0f).putBoolean("scaleV5", true).apply() }
         uiScale.value = prefs.getFloat("uiScale", 0.9f)
         sortModes.value = prefs.all.filterKeys { it.startsWith("sort_") }.mapKeys { it.key.removePrefix("sort_") }.mapValues { it.value.toString() }
         favorites.value = (prefs.getStringSet("favs", emptySet()) ?: emptySet()).toSet()

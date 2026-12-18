@@ -15,7 +15,7 @@ object Catalog {
     @Volatile private var json: JSONObject? = null
     @Volatile private var triedAt = 0L
 
-    private fun file() = YouTube.ctx?.let { File(it.filesDir, "catalog.json") }
+    private fun file() = YouTube.ctx?.let { File(it.filesDir, "catalog2.json") }
 
     private fun parse(text: String): JSONObject? = try {
         JSONObject(text).takeIf { it.optInt("v") == 1 && it.has("videos") }

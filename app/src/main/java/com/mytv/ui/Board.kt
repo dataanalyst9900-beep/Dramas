@@ -199,7 +199,7 @@ fun Board(
         }
     ) {
         val cw = (maxWidth - m - C.margin) / 6.3f
-        val heroH = maxWidth * 9f / 16f
+        val heroH = maxOf(maxWidth * 9f / 16f, maxHeight * 0.8f)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
             item(key = "hero") {
                 if (slides.isNotEmpty()) Slideshow(slides, heroH, m, entryFocus) else Spacer(Modifier.height(8.dp))
