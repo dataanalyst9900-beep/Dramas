@@ -155,7 +155,7 @@ fun Board(
 
     // ---- continue watching
     val resume = remember(cat, series, videos, progress, chIds) {
-        if (isDrama) {
+        if (isNews) emptyList() else if (isDrama) {
             series.filter { it.channelId in chIds }.mapNotNull { s ->
                 val touched = s.episodes.mapNotNull { progress[it.id] }
                 if (touched.isEmpty()) return@mapNotNull null
@@ -199,7 +199,7 @@ fun Board(
         }
     ) {
         val cw = (maxWidth - m - C.margin) / 6.3f
-        val heroH = maxHeight - 96.dp
+        val heroH = maxWidth * 9f / 16f
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
             item(key = "hero") {
                 if (slides.isNotEmpty()) Slideshow(slides, heroH, m, entryFocus) else Spacer(Modifier.height(8.dp))
@@ -235,7 +235,7 @@ fun Board(
                         }
                     }
                     val ss = chSeries[ch.id].orEmpty().take(14)
-                    val vs = if (isDrama) emptyList() else chVideos[ch.id].orEmpty()
+                    val vs = if (isDrama) emptyList() else if (isNews) chVideos[ch.id].orEmpty().take(1) else chVideos[ch.id].orEmpty()
                     if (ss.isEmpty() && vs.isEmpty()) {
                         Txt("Loading - it appears here after the next refresh.", 15, C.sub, modifier = Modifier.padding(start = m, top = 6.dp, bottom = 10.dp))
                     } else LazyRow(contentPadding = PaddingValues(horizontal = m, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -268,7 +268,7 @@ private fun Slideshow(slides: List<Slide>, height: androidx.compose.ui.unit.Dp, 
     Box(Modifier.fillMaxWidth().height(height)) {
         Crossfade(s, label = "slide") { sl -> Img(sl.image, Modifier.fillMaxSize(), sl.fallback) }
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to C.bg, 0.35f to Color(0xCC1C1324), 0.7f to Color.Transparent)))
-        Box(Modifier.fillMaxWidth().height(140.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, C.bg))))
+        Box(Modifier.fillMaxWidth().height(80.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, C.bg))))
         Column(
             Modifier.align(Alignment.CenterStart).padding(start = m).fillMaxWidth(0.4f),
             verticalArrangement = Arrangement.spacedBy(8.dp),

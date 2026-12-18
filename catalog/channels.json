@@ -223,43 +223,53 @@
   },
   {
    "name": "Geo News",
-   "cat": "News",
-   "handle": "@geonews"
+   "handle": "@geonews",
+   "cat": "News"
   },
   {
    "name": "ARY News",
-   "cat": "News",
-   "handle": "@arynewstvofficial"
+   "handle": "@arynewstvofficial",
+   "cat": "News"
   },
   {
    "name": "SAMAA TV",
-   "cat": "News",
-   "handle": "@samaatv"
+   "handle": "@samaatv",
+   "cat": "News"
   },
   {
    "name": "Dunya News",
-   "cat": "News",
-   "handle": "@DunyaNews"
+   "handle": "@DunyaNews",
+   "cat": "News"
+  },
+  {
+   "name": "Express News",
+   "id": "UCTur7oM6mLL0rM2k0znuZpQ",
+   "cat": "News"
+  },
+  {
+   "name": "Aaj News",
+   "id": "UCgBAPAcLsh_MAPvJprIz89w",
+   "cat": "News"
+  },
+  {
+   "name": "BOL News",
+   "id": "UCz2yxQJZgiB_5elTzqV7FiQ",
+   "cat": "News"
+  },
+  {
+   "name": "92 News HD",
+   "id": "UCsgC5cbz3DE2Shh34gNKiog",
+   "cat": "News"
+  },
+  {
+   "name": "Dawn News",
+   "id": "UCaxR-D8FjZ-2otbU0_Y2grg",
+   "cat": "News"
   },
   {
    "name": "PTV News",
-   "cat": "News",
-   "handle": "@ptvnewsofficial"
-  },
-  {
-   "name": "Public News",
-   "cat": "News",
-   "handle": "@publicnewspk"
-  },
-  {
-   "name": "24 News HD",
-   "cat": "News",
-   "handle": "@24NewsHD"
-  },
-  {
-   "name": "Neo News",
-   "cat": "News",
-   "handle": "@NeoNewsOfficial"
+   "handle": "@ptvnewsofficial",
+   "cat": "News"
   }
  ]
 }

@@ -180,6 +180,15 @@ object Repo {
                 }
                 videos.value = out
             }
+            if (!prefs.getBoolean("newsPurge1", false)) {
+                // older builds filled the News tab with ordinary clips; only the live stream from the catalogue belongs there
+                val news = channels.value.filter { it.category == "News" }.map { it.id }.toSet()
+                if (news.isNotEmpty()) videos.value = videos.value.filter { it.channelId !in news }
+                // the News list is now the top 10; drop the three extra ones an earlier build added
+                val drop = setOf("UCElJZvY_RVra6qjD8WSQYog", "UCcmpeVbSSQlZRvHfdC-CRwg", "UCX8kFx3ulhQqUwnsWv0yIsQ")
+                if (channels.value.any { it.id in drop }) { channels.value = channels.value.filter { it.id !in drop }; saveChannels() }
+                prefs.edit().putBoolean("newsPurge1", true).apply()
+            }
         } catch (e: Exception) { }
     }
 

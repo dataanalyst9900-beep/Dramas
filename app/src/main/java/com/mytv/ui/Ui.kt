@@ -272,9 +272,9 @@ fun MediaCard(
                     .background(Color(0xCC000000), RoundedCornerShape(4.dp)).padding(horizontal = 7.dp, vertical = 2.dp)
             ) { Txt(corner, 13, bold = true) }
             if (badge != null) Box(
-                Modifier.align(Alignment.TopStart).padding(6.dp)
-                    .background(C.accent, RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 3.dp)
-            ) { Txt(badge, 13, C.onAccent, true) }
+                Modifier.align(Alignment.TopStart).padding(5.dp)
+                    .background(C.accent, RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp)
+            ) { Txt(badge, 9, C.onAccent, true) }
             if (frac > 0f) ProgressBar(frac, Modifier.align(Alignment.BottomStart))
         }
         Spacer(Modifier.height(8.dp))

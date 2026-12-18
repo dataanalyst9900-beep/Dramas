@@ -125,7 +125,7 @@ fun DetailScreen(
     val cw = cardWidth()
     val sc by Repo.uiScale.collectAsState()
     // the screen height in the app's own (scaled) units, so the picture really is a big 16:9 header
-    val heroH = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp / sc * 0.62f).dp
+    val heroH = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / sc * 9f / 16f).dp
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
         item {

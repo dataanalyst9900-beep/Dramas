@@ -113,13 +113,17 @@ def scan_uploads(playlist, limit):
     return out[:limit]
 
 
+VIEWERS = {}
+
+
 def details(ids):
     res = {}
     for i in range(0, len(ids), 50):
-        d = api("videos", part="snippet,contentDetails", id=",".join(ids[i:i + 50]))
+        d = api("videos", part="snippet,contentDetails,liveStreamingDetails", id=",".join(ids[i:i + 50]))
         for v in d.get("items", []):
             live = v["snippet"].get("liveBroadcastContent") == "live"
             res[v["id"]] = (v["snippet"]["title"], iso_secs(v["contentDetails"].get("duration")), live)
+            VIEWERS[v["id"]] = int(v.get("liveStreamingDetails", {}).get("concurrentViewers", 0) or 0)
     return res
 
 
@@ -152,11 +156,16 @@ def main():
         try:
             if e["cat"] == "News":
                 # a 24/7 stream can be older than the newest uploads, so ask YouTube for what is live right now
-                found = api("search", part="snippet", channelId=cid, type="video", eventType="live", maxResults=3).get("items", [])
+                found = api("search", part="snippet", channelId=cid, type="video", eventType="live", maxResults=10).get("items", [])
                 rows = [(it["id"]["videoId"], it["snippet"].get("publishedAt") or "2000-01-01T00:00:00Z") for it in found]
             else:
                 rows = scan_uploads(uploads, limit)
             det = details([r[0] for r in rows])
+            if e["cat"] == "News":
+                # one tile per channel: the live stream with the most people watching (the real 24/7 broadcast)
+                live_rows = [r for r in rows if r[0] in det and det[r[0]][2]]
+                live_rows.sort(key=lambda r: VIEWERS.get(r[0], 0), reverse=True)
+                rows = live_rows[:1]
         except Exception as ex:          # one broken channel must never stop the whole catalogue
             print("FAILED to list", e["name"], str(ex)[:120])
             continue
