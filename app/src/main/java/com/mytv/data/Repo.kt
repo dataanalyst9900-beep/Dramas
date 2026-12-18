@@ -154,7 +154,7 @@ object Repo {
             val f = file("videos.json")
             if (f.exists()) {
                 loadStage.value = "Loading videos"
-                val out = ArrayList<Video>(4096)
+                val buckets = HashMap<String, ArrayList<Video>>()
                 val len = f.length().coerceAtLeast(1)
                 android.util.JsonReader(java.io.InputStreamReader(java.io.BufferedInputStream(f.inputStream(), 64 * 1024), Charsets.UTF_8)).use { rd ->
                     rd.beginArray()
@@ -171,15 +171,18 @@ object Repo {
                             }
                         }
                         rd.endObject()
-                        out.add(
-                            if (s != null) Video.restore(id, c, t, p, d, s, k, e, fl and 1 != 0, fl and 2 != 0)
-                            else Video.create(id, c, t, p, d)
-                        )
+                        val v = if (s != null) Video.restore(id, c, t, p, d, s, k, e, fl and 1 != 0, fl and 2 != 0)
+                        else Video.create(id, c, t, p, d)
+                        // keep only the newest few per channel while reading, so an oversized old file can never exhaust memory
+                        val b = buckets.getOrPut(c) { ArrayList() }
+                        b.add(v)
+                        val cap = capFor(c)
+                        if (b.size > cap * 2) { b.sortByDescending { it.published }; while (b.size > cap) b.removeAt(b.lastIndex) }
                         if (++i % 500 == 0) loadProgress.value = 0.2f + 0.6f * (i / 6000f).coerceAtMost(1f)
                     }
                     rd.endArray()
                 }
-                videos.value = out
+                videos.value = trimmed(buckets.values.flatten())
             }
             if (!prefs.getBoolean("newsPurge1", false)) {
                 // older builds filled the News tab with ordinary clips; only the live stream from the catalogue belongs there
@@ -238,15 +241,39 @@ object Repo {
         file("channels.json").writeText(a.toString())
     }
 
-    private fun saveVideos() = synchronized(lock) {
-        val a = JSONArray()
-        videos.value.forEach {
-            val o = JSONObject().put("i", it.id).put("c", it.channelId).put("t", it.title).put("p", it.published).put("d", it.durationSec)
-                .put("s", it.series).put("k", it.seriesKey).put("f", (if (it.isEpisode) 1 else 0) or (if (it.isTeaser) 2 else 0))
-            it.episode?.let { e -> o.put("e", e) }
-            a.put(o)
+    /** How many videos are kept per channel: a drama channel needs its episode history, everything else only the newest. */
+    private fun capFor(channelId: String): Int =
+        if (channels.value.firstOrNull { it.id == channelId }?.category == "Dramas") 800 else 60
+
+    private fun trimmed(list: List<Video>): List<Video> {
+        var changed = false
+        val out = ArrayList<Video>(list.size)
+        for ((c, l) in list.groupBy { it.channelId }) {
+            val cap = capFor(c)
+            if (l.size > cap) { changed = true; out.addAll(l.sortedByDescending { it.published }.take(cap)) } else out.addAll(l)
         }
-        file("videos.json").writeText(a.toString())
+        return if (changed) out else list
+    }
+
+    private fun saveVideos() = synchronized(lock) {
+        val t = trimmed(videos.value)
+        if (t !== videos.value) videos.value = t
+        // written straight to disk piece by piece: building one giant string is what ran the TV out of memory
+        val tmp = file("videos.json.tmp")
+        android.util.JsonWriter(java.io.BufferedWriter(java.io.OutputStreamWriter(java.io.FileOutputStream(tmp), Charsets.UTF_8), 65536)).use { w ->
+            w.beginArray()
+            for (v in t) {
+                w.beginObject()
+                w.name("i").value(v.id); w.name("c").value(v.channelId); w.name("t").value(v.title)
+                w.name("p").value(v.published); w.name("d").value(v.durationSec)
+                w.name("s").value(v.series); w.name("k").value(v.seriesKey)
+                w.name("f").value(((if (v.isEpisode) 1 else 0) or (if (v.isTeaser) 2 else 0)).toLong())
+                v.episode?.let { w.name("e").value(it.toLong()) }
+                w.endObject()
+            }
+            w.endArray()
+        }
+        tmp.renameTo(file("videos.json"))
     }
 
     private fun saveProgressFile() = synchronized(lock) {
@@ -481,7 +508,7 @@ object Repo {
         }
         val known = videos.value.filter { it.channelId == ch.id }.map { it.id }.toSet()
         val fetched = YouTube.fetchVideos(
-            ch, apiKey.value, known, first || known.isEmpty() || known.size < 150,
+            ch, apiKey.value, known, !Catalog.hasChannel(ch.id) && (first || known.isEmpty() || known.size < 150),
             YouTube.Trace({ setInfo(ch.id, "running", it) }, { gone(ch) }),
         )
         if (gone(ch)) throw java.util.concurrent.CancellationException("channel removed")
