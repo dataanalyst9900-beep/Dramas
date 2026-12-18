@@ -280,6 +280,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
     var flash by remember { mutableStateOf("") }
     var webMode by remember { mutableStateOf(false) }
     var tryNo by remember { mutableStateOf(0) }
+    var autoRetries by remember(index) { mutableStateOf(0) }
     var nativeMode by remember { mutableStateOf(true) }   // built-in ExoPlayer first, web players only as fallback
     var loading by remember { mutableStateOf(true) }
     var loadPct by remember { mutableStateOf(0.08f) }
@@ -456,11 +457,11 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
                     // a refused attempt is often momentary: try a few times before giving up
                     var last: Throwable? = null
                     var res: Extractor.Resolved? = null
-                    for (a in 0 until 3) {
+                    for (a in 0 until 4) {
                         try { res = Extractor.resolve(video.id); break } catch (e: Throwable) {
                             last = e
                             if (e is org.schabi.newpipe.extractor.exceptions.GeographicRestrictionException || e is org.schabi.newpipe.extractor.exceptions.PrivateContentException) break
-                            if (a < 2) kotlinx.coroutines.delay(1500)
+                            if (a < 3) kotlinx.coroutines.delay(2000L * (a + 1))
                         }
                     }
                     res ?: throw (last ?: IllegalStateException("No playable stream found"))
@@ -536,6 +537,8 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             override fun onPlayerError(e: PlaybackException) {
                 // a stream address that stopped working: try the web players instead
                 nativeErr = "stream error " + e.errorCodeName + (e.cause?.message?.let { " ($it)" } ?: "")
+                // an expired or refused stream address (403) usually works on a fresh lookup: redo it quietly, twice at most
+                if (autoRetries < 2 && e.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) { autoRetries++; tryNo++; return }
                 loading = false
                 error = "Playback stopped: $nativeErr."
                 overlay = true
