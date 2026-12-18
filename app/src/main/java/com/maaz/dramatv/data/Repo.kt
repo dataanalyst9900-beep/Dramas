@@ -391,10 +391,31 @@ object Repo {
         return add.size
     }
 
+    /** Subscriber counts per channel id (from the catalogue), for the "Most popular" sort. */
+    val subs = MutableStateFlow<Map<String, Long>>(emptyMap())
+
+    /**
+     * First run (and whenever the catalogue gains channels): adds the built-in top-10 lists. A channel is only ever
+     * added once, so one you delete stays deleted.
+     */
+    private fun seedFromCatalog() {
+        val e = Catalog.entries()
+        if (e.isEmpty()) return
+        subs.value = e.associate { it.id to it.subs }
+        val done = (prefs.getString("seeded", "") ?: "").split(",").filter { it.isNotBlank() }.toHashSet()
+        val fresh = e.filter { it.id !in done }
+        if (fresh.isEmpty()) return
+        val have = channels.value.map { it.id }.toHashSet()
+        val add = fresh.filter { it.id !in have }.map { Channel(it.id, it.title, it.thumb, false, it.cat) }
+        if (add.isNotEmpty()) { channels.value = channels.value + add; saveChannels() }
+        prefs.edit().putString("seeded", (done + fresh.map { it.id }).joinToString(",")).apply()
+    }
+
     /** Pulls the newest shared catalogue and tops up every channel you follow that is in it. */
     fun syncCatalog() {
         try {
             if (!Catalog.ensure()) return
+            seedFromCatalog()
             channels.value.forEach { if (Catalog.hasChannel(it.id)) mergeCatalog(it.id) }
         } catch (e: Exception) { }
     }

@@ -16,7 +16,7 @@ OUT = os.path.join(os.path.dirname(HERE), "catalog.json")
 PREV_URL = os.environ.get("PREV_URL", "")
 MIN_EPISODE_SEC = 30 * 60
 MAX_DRAMA_SCAN = 400      # newest uploads looked at per drama channel
-MAX_OTHER = 100           # newest uploads kept per non-drama channel
+MAX_OTHER = 40            # newest uploads kept per non-drama channel
 
 
 def api(path, **params):
@@ -163,6 +163,10 @@ def main():
             episode = is_ep and not short
             if e["cat"] == "Dramas" and not (episode or teaser):
                 continue
+            if e["cat"] == "Punjabi" and dur < 75 * 60:
+                continue            # full films only, not songs and clips
+            if e["cat"] == "Informative" and 0 < dur < 120:
+                continue            # no shorts
             o = {"i": vid, "c": cid, "t": title, "p": ts_ms(pub), "d": dur, "s": series,
                  "k": norm(series), "f": (1 if episode else 0) | (2 if teaser else 0)}
             if ep is not None:
@@ -170,7 +174,7 @@ def main():
             videos.append(o)
             kept += 1
         thumb = info["snippet"]["thumbnails"].get("default", {}).get("url", "")
-        channels.append({"id": cid, "name": e["name"], "title": info["snippet"]["title"], "thumb": thumb, "cat": e["cat"]})
+        channels.append({"id": cid, "name": e["name"], "title": info["snippet"]["title"], "thumb": thumb, "cat": e["cat"], "subs": int(info["statistics"].get("subscriberCount", 0))})
         print(f"{e['name']}: {kept} videos")
     if not channels:
         sys.exit("nothing resolved - refusing to publish an empty catalogue")

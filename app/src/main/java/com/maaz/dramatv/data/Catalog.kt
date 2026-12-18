@@ -41,6 +41,19 @@ object Catalog {
         return json != null
     }
 
+    class Entry(val id: String, val title: String, val thumb: String?, val cat: String, val subs: Long)
+
+    /** Every channel the shared catalogue carries (the built-in top lists), with subscriber counts for the Popular sort. */
+    fun entries(): List<Entry> {
+        val a = json?.optJSONArray("channels") ?: return emptyList()
+        return (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            Entry(o.getString("id"), o.optString("title", o.optString("name")), o.optString("thumb").ifBlank { null }, o.optString("cat", "Dramas"), o.optLong("subs"))
+        }
+    }
+
+    fun subsOf(id: String): Long = entries().firstOrNull { it.id == id }?.subs ?: 0L
+
     fun hasChannel(id: String): Boolean {
         val a = json?.optJSONArray("channels") ?: return false
         for (i in 0 until a.length()) if (a.getJSONObject(i).optString("id") == id) return true

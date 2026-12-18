@@ -1,25 +1,245 @@
 {
-  "_note": "Channels pre-indexed for everybody. Give a channel id (UC...) or a handle you checked by hand; entries with only a name are found through the YouTube API and accepted only if the title matches exactly and the channel has 1M+ subscribers.",
-  "channels": [
-    {"name": "ARY Digital HD", "cat": "Dramas", "id": "UC4JCksJF76g_MdzPVBJoC3Q"},
-    {"name": "HUM TV", "cat": "Dramas", "id": "UCEeEQxm6qc_qaTE7qTV5aLQ"},
-    {"name": "Har Pal Geo", "cat": "Dramas", "handle": "@harpalgeoofficial"},
-    {"name": "Geo Kahani", "cat": "Dramas", "handle": "@geokahani"},
-    {"name": "Green TV Entertainment", "cat": "Dramas"},
-    {"name": "Express TV", "cat": "Dramas"},
-    {"name": "ARY Zindagi", "cat": "Dramas"},
-    {"name": "Aaj Entertainment", "cat": "Dramas"},
-    {"name": "HUM Sitaray", "cat": "Dramas"},
-    {"name": "Urdu 1", "cat": "Dramas"},
-    {"name": "Geo News", "cat": "News", "handle": "@geonews"},
-    {"name": "ARY News", "cat": "News", "handle": "@arynewstvofficial"},
-    {"name": "SAMAA TV", "cat": "News", "handle": "@samaatv"},
-    {"name": "Express News", "cat": "News"},
-    {"name": "Dawn News", "cat": "News"},
-    {"name": "Dunya News", "cat": "News"},
-    {"name": "BROTHERS VLOG", "cat": "Vloggers", "handle": "@itsbrothersvlog"},
-    {"name": "Ali Anas Khan", "cat": "Vloggers", "handle": "@alianaskhan"},
-    {"name": "Chota Ali vlogs", "cat": "Vloggers", "handle": "@chotaalivlogs"},
-    {"name": "Ak Ultra", "cat": "Vloggers", "handle": "@ak_ultra"}
-  ]
+ "_note": "Channels pre-indexed for everybody; ids checked by hand against the channel page title. Subscriber counts are read at build time for the Popular sort.",
+ "channels": [
+  {
+   "name": "HUM TV",
+   "cat": "Dramas",
+   "id": "UCEeEQxm6qc_qaTE7qTV5aLQ"
+  },
+  {
+   "name": "ARY Digital HD",
+   "cat": "Dramas",
+   "id": "UC4JCksJF76g_MdzPVBJoC3Q"
+  },
+  {
+   "name": "Har Pal Geo",
+   "cat": "Dramas",
+   "id": "UCe9JSDmyqNgA_l2BzGHq1Ug"
+  },
+  {
+   "name": "Geo Entertainment",
+   "cat": "Dramas",
+   "id": "UC62pPLZqx8JIrtW1kT5NPWA"
+  },
+  {
+   "name": "Green TV Entertainment",
+   "cat": "Dramas",
+   "id": "UCF2ltLX1dnPa6-L1paPaMzw"
+  },
+  {
+   "name": "Express TV",
+   "cat": "Dramas",
+   "id": "UCU1r97baEf3JJI5fY6NtMpA"
+  },
+  {
+   "name": "ARY Zindagi",
+   "cat": "Dramas",
+   "id": "UCVswAdjz8Ho0y24eVarY5wg"
+  },
+  {
+   "name": "Geo Kahani",
+   "cat": "Dramas",
+   "id": "UCqwpV8sprCEp67wNPP7wRZQ"
+  },
+  {
+   "name": "HUM Sitaray",
+   "cat": "Dramas",
+   "id": "UCsjLeXAsJf5dN9e7TYsNS_Q"
+  },
+  {
+   "name": "Urdu 1",
+   "cat": "Dramas",
+   "id": "UC_LdgZiGPqhvkOlSQR1H1cA"
+  },
+  {
+   "name": "Ms Rachel - Toddler Learning Videos",
+   "cat": "Cartoons",
+   "id": "UCG2CL6EUjG8TVT1Tpl9nJdg"
+  },
+  {
+   "name": "Sesame Street",
+   "cat": "Cartoons",
+   "id": "UCoookXUzPciGrEZEXmh4Jjg"
+  },
+  {
+   "name": "Super Simple Songs - Kids Songs",
+   "cat": "Cartoons",
+   "id": "UCLsooMJoIpl_7ux2jvdPB-Q"
+  },
+  {
+   "name": "Mother Goose Club",
+   "cat": "Cartoons",
+   "id": "UCJkWoS4RsldA1coEIot5yDA"
+  },
+  {
+   "name": "Hey Bear Sensory",
+   "cat": "Cartoons",
+   "id": "UCtf9cFBJkHVAf2qMqF01xYg"
+  },
+  {
+   "name": "Bluey - Official Channel",
+   "cat": "Cartoons",
+   "id": "UCVzLLZkDuFGAE2BGdBuBNBg"
+  },
+  {
+   "name": "Numberblocks",
+   "cat": "Cartoons",
+   "id": "UCPlwvN0w4qFSP1FllALB92w"
+  },
+  {
+   "name": "PBS KIDS",
+   "cat": "Cartoons",
+   "id": "UCrNnk0wFBnCS1awGjq_ijGQ"
+  },
+  {
+   "name": "CBeebies",
+   "cat": "Cartoons",
+   "id": "UC0fXNmjDoC7ckPyT6qM8Urw"
+  },
+  {
+   "name": "Little Baby Bum",
+   "cat": "Cartoons",
+   "id": "UCKAqou7V9FAWXpZd9xtOg3Q"
+  },
+  {
+   "name": "Ducky Bhai",
+   "cat": "Vloggers",
+   "id": "UC_c-RTowPbIlzMkIa_O7s6Q"
+  },
+  {
+   "name": "Irfan Junejo",
+   "cat": "Vloggers",
+   "id": "UCUuDUW0Y6IQZYDvH1QQBsgA"
+  },
+  {
+   "name": "Mooroo",
+   "cat": "Vloggers",
+   "id": "UC-rP-oFlxQGpSLYHBlhIWkg"
+  },
+  {
+   "name": "Anaya Eshaal Family",
+   "cat": "Vloggers",
+   "id": "UCXuxRXMgcmKX2hg-GgQ5vdw"
+  },
+  {
+   "name": "Ali Anas Khan",
+   "cat": "Vloggers",
+   "id": "UCvvIFwcqcPoC24NHnrX6Suw"
+  },
+  {
+   "name": "BROTHERS VLOG",
+   "cat": "Vloggers",
+   "id": "UCrFBMpfAfSUDadcOBzwP0pw"
+  },
+  {
+   "name": "Ak Ultra",
+   "cat": "Vloggers",
+   "id": "UCLk0SeWUVMpEuu_lM64gDSA"
+  },
+  {
+   "name": "Sham Idrees",
+   "cat": "Vloggers",
+   "id": "UC7qaNVPckYkv499IUZC8xQw"
+  },
+  {
+   "name": "Rajab's Family",
+   "cat": "Vloggers",
+   "id": "UC_niYoJcVwf5IVQZ6pJqgrg"
+  },
+  {
+   "name": "Chota Ali vlogs",
+   "cat": "Vloggers",
+   "id": "UCALqisCzD4eDlIkVvtTGhOg"
+  },
+  {
+   "name": "Kurzgesagt",
+   "cat": "Informative",
+   "id": "UCsXVk37bltHxD1rDPwtNM8Q"
+  },
+  {
+   "name": "Veritasium",
+   "cat": "Informative",
+   "id": "UCHnyfMqiRRG1u-2MsSQLbXA"
+  },
+  {
+   "name": "TED",
+   "cat": "Informative",
+   "id": "UCAuUUnT6oDeKwE6v1NGQxug"
+  },
+  {
+   "name": "TED-Ed",
+   "cat": "Informative",
+   "id": "UCsooa4yRKGN_zEE8iknghZA"
+  },
+  {
+   "name": "National Geographic",
+   "cat": "Informative",
+   "id": "UCpVm7bg6pXKo1Pr6k5kxG9A"
+  },
+  {
+   "name": "Mark Rober",
+   "cat": "Informative",
+   "id": "UCY1kMZp36IQSyNx_9h4mpCg"
+  },
+  {
+   "name": "Real Engineering",
+   "cat": "Informative",
+   "id": "UCR1IuLEqb6UEA_zQ81kwXfg"
+  },
+  {
+   "name": "Vox",
+   "cat": "Informative",
+   "id": "UCLXo7UDZvByw2ixzpQCufnA"
+  },
+  {
+   "name": "CrashCourse",
+   "cat": "Informative",
+   "id": "UCX6b17PVsYBQ0ip5gyeme-Q"
+  },
+  {
+   "name": "Vsauce",
+   "cat": "Informative",
+   "id": "UC6nSFpj9HTCZ5t-N3Rm3-HA"
+  },
+  {
+   "name": "Rhythm Boyz",
+   "cat": "Punjabi",
+   "id": "UC8KlAzFi-luP2jo_gRgQk7A"
+  },
+  {
+   "name": "SPEED RECORDS",
+   "cat": "Punjabi",
+   "id": "UC8JXOG3XF4QTSAl4g3whwyA"
+  },
+  {
+   "name": "White Hill Entertainment",
+   "cat": "Punjabi",
+   "id": "UCuMDOGECl2CBEe02-k2bi_A"
+  },
+  {
+   "name": "Humble Motion Pictures",
+   "cat": "Punjabi",
+   "id": "UCIMekpvbZzdZaIyBf1uN_ZA"
+  },
+  {
+   "name": "Baweja Studios",
+   "cat": "Punjabi",
+   "id": "UCGdc13NMENocJucIoDm_hIQ"
+  },
+  {
+   "name": "Geo News",
+   "cat": "News",
+   "handle": "@geonews"
+  },
+  {
+   "name": "ARY News",
+   "cat": "News",
+   "handle": "@arynewstvofficial"
+  },
+  {
+   "name": "SAMAA TV",
+   "cat": "News",
+   "handle": "@samaatv"
+  }
+ ]
 }
