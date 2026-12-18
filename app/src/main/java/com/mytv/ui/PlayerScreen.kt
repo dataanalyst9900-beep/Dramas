@@ -279,6 +279,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
     var error by remember { mutableStateOf<String?>(null) }
     var flash by remember { mutableStateOf("") }
     var webMode by remember { mutableStateOf(false) }
+    var tryNo by remember { mutableStateOf(0) }
     var nativeMode by remember { mutableStateOf(true) }   // built-in ExoPlayer first, web players only as fallback
     var loading by remember { mutableStateOf(true) }
     var loadPct by remember { mutableStateOf(0.08f) }
@@ -308,6 +309,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
     val surface = remember { SurfaceView(ctx).also { exo.setVideoSurfaceView(it) } }
     val saveTick = remember { intArrayOf(0) }
     val video = queue[index]
+    val isLive = Repo.channels.value.firstOrNull { it.id == video.channelId }?.category == "News"
     val handler = remember { Handler(Looper.getMainLooper()) }
     val rootFr = remember { FocusRequester() }
     val playFr = remember { FocusRequester() }
@@ -436,7 +438,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             cur, dur, playing,
         )
     }
-    LaunchedEffect(index, webMode, nativeMode) {
+    LaunchedEffect(index, webMode, nativeMode, tryNo) {
         error = null
         cur = 0.0
         dur = 0.0
@@ -450,7 +452,19 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             exo.stop()
             var failure: Throwable? = null
             val r = try {
-                withContext(Dispatchers.IO) { Extractor.resolve(video.id) }
+                withContext(Dispatchers.IO) {
+                    // a refused attempt is often momentary: try a few times before giving up
+                    var last: Throwable? = null
+                    var res: Extractor.Resolved? = null
+                    for (a in 0 until 3) {
+                        try { res = Extractor.resolve(video.id); break } catch (e: Throwable) {
+                            last = e
+                            if (e is org.schabi.newpipe.extractor.exceptions.GeographicRestrictionException || e is org.schabi.newpipe.extractor.exceptions.PrivateContentException) break
+                            if (a < 2) kotlinx.coroutines.delay(1500)
+                        }
+                    }
+                    res ?: throw (last ?: IllegalStateException("No playable stream found"))
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {       // includes linkage errors from the extractor library, which must never crash the app
@@ -460,14 +474,23 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             if (r == null) {
                 // fall back to the web players, and say why
                 nativeErr = failure?.let { Extractor.explain(it) } ?: "no stream found"
-                notice = "Built-in player couldn't open this: $nativeErr. Trying the YouTube web player..."
-                nativeMode = false
+                loading = false
+                error = "This video couldn't be opened: $nativeErr."
+                overlay = true
                 return@LaunchedEffect
             }
             loadPct = 0.55f
             story = r.story
             val http = DefaultHttpDataSource.Factory().setUserAgent(STREAM_UA).setAllowCrossProtocolRedirects(true)
                 .setConnectTimeoutMs(10_000).setReadTimeoutMs(15_000)
+            if (r.hls) {
+                exo.setMediaSource(androidx.media3.exoplayer.hls.HlsMediaSource.Factory(http).createMediaSource(MediaItem.fromUri(r.video)))
+                exo.prepare()
+                exo.play()
+                loadPct = 1f
+                loading = false
+                return@LaunchedEffect
+            }
             val f = ProgressiveMediaSource.Factory(com.mytv.net.ChunkedDataSource.Factory(http))
             val vs = f.createMediaSource(MediaItem.fromUri(r.video))
             exo.setMediaSource(if (r.audio != null) MergingMediaSource(vs, f.createMediaSource(MediaItem.fromUri(r.audio))) else vs)
@@ -513,8 +536,9 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             override fun onPlayerError(e: PlaybackException) {
                 // a stream address that stopped working: try the web players instead
                 nativeErr = "stream error " + e.errorCodeName + (e.cause?.message?.let { " ($it)" } ?: "")
-                notice = "Built-in player stopped: $nativeErr. Trying the YouTube web player..."
-                nativeMode = false
+                loading = false
+                error = "Playback stopped: $nativeErr."
+                overlay = true
             }
         }
         exo.addListener(l)
@@ -681,7 +705,8 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
                 Txt("Can't play this one", 26, bold = true)
                 Txt(err, 17, C.sub)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TvButton("Open in YouTube app", { openYoutube() }, primary = true)
+                    TvButton("Try again", { tryNo++ }, primary = true)
+                    TvButton("Open in YouTube app", { openYoutube() })
                     if (index + 1 < queue.size) TvButton("Next episode", { next() })
                     TvButton("Back", onExit)
                 }
