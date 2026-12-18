@@ -12,8 +12,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.schabi.newpipe.extractor.services.youtube.PoTokenProvider
 import org.schabi.newpipe.extractor.services.youtube.PoTokenResult
-import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
-import org.schabi.newpipe.extractor.localization.ContentCountry
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.CompletableFuture
@@ -111,6 +109,18 @@ async function mint(it,id){
         return txt
     }
 
+    /** A fresh anonymous visitor id from YouTube. */
+    private fun visitorData(): String {
+        val c = URL("https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false").openConnection() as HttpURLConnection
+        c.requestMethod = "POST"; c.connectTimeout = 10000; c.readTimeout = 15000; c.doOutput = true
+        c.setRequestProperty("Content-Type", "application/json")
+        c.setRequestProperty("User-Agent", UA)
+        c.outputStream.use { it.write("{\"context\":{\"client\":{\"clientName\":\"WEB\",\"clientVersion\":\"2.20250601.00.00\",\"hl\":\"en\",\"gl\":\"PK\"}}}".toByteArray()) }
+        val txt = (if (c.responseCode >= 400) c.errorStream else c.inputStream)?.bufferedReader()?.use { it.readText() } ?: ""
+        return JSONObject(txt).optJSONObject("responseContext")?.optString("visitorData")?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("no visitor id")
+    }
+
     private fun descramble(s: String): String {
         val b = Base64.decode(s.replace('-', '+').replace('_', '/').replace('.', '='), Base64.DEFAULT)
         for (i in b.indices) b[i] = ((b[i].toInt() + 97) and 0xFF).toByte()
@@ -134,7 +144,7 @@ async function mint(it,id){
         try {
             val response = js(web, "runBG(${esc(script)},${esc(program)},${esc(global)})", 40)
             val it = JSONArray(jnn("GenerateIT", "[\"$KEY\",${esc(response)}]")).getString(0)
-            val visitor = YoutubeParsingHelper.randomVisitorData(ContentCountry("PK"))
+            val visitor = visitorData()
             val pot = js(web, "mint(${esc(it)},${esc(visitor)})")
             return Session(web, it, visitor, pot, System.currentTimeMillis())
         } catch (e: Throwable) {
