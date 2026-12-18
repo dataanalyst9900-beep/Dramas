@@ -68,6 +68,7 @@ class Storyboard(
 
 object Extractor {
     @Volatile var lastPlayNote = ""
+    @Volatile var lastResolveNote = ""
 
     /** Stream addresses are tied to the YouTube client that asked for them (the "c" part); each expects that client's headers. */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -120,16 +121,14 @@ object Extractor {
         } catch (e: Throwable) { url }
     }
 
-    /** Blocking; call from a background thread. Normal route first; if YouTube shows the bot check, the signed-in TV client takes over. */
+    /** Blocking; call from a background thread. Throws if nothing playable is found. */
     fun resolve(videoId: String): Resolved {
         try {
-            return resolveStd(videoId)
+            val r = resolveStd(videoId)
+            lastResolveNote = "last lookup ok (${r.label})"
+            return r
         } catch (e: Throwable) {
-            if (e is GeographicRestrictionException || e is PrivateContentException || e is InterruptedException) throw e
-            if (YtAuth.signedIn()) {
-                val r = try { YtAuth.resolveTv(videoId) } catch (e2: Throwable) { null }
-                if (r != null) return r
-            }
+            lastResolveNote = "last lookup failed: " + explain(e)
             throw e
         }
     }
