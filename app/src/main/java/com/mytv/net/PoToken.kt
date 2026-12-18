@@ -39,6 +39,9 @@ object PoToken : PoTokenProvider {
 
     fun init(c: Context) { app = c.applicationContext }
 
+    /** Gets the first token ready in the background so the first video starts quickly. */
+    fun warm() { Thread { try { get() } catch (e: Throwable) {} }.start() }
+
     private val JS = """
 function b64u8(s){s=s.replace(/-/g,'+').replace(/_/g,'/').replace(/\./g,'=');var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
 function u8b64(u){var s='';for(var i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_')}

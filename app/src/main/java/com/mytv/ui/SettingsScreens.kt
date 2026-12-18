@@ -84,6 +84,7 @@ fun SettingsScreen(onVpn: () -> Unit, onPhone: () -> Unit) {
             var signed by remember { mutableStateOf(com.mytv.net.YtAuth.signedIn()) }
             var shown by remember { mutableStateOf<com.mytv.net.YtAuth.Code?>(null) }
             var msg by remember { mutableStateOf("") }
+            Section("Playback status") { Txt("Bot-check token: " + com.mytv.net.PoToken.note, 15, C.sub) }
             Section("YouTube sign-in (fixes \"prove you're not a bot\")") {
                 Txt(
                     if (signed) "Signed in. Videos that YouTube blocks as bot traffic now play through your account (360p)."
