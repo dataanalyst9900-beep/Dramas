@@ -89,6 +89,7 @@ fun Board(
     onPlayVideos: (List<Video>, Int) -> Unit,
     onSeeAll: (Channel) -> Unit,
     onDiscover: () -> Unit,
+    inset: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val allChannels by Repo.channels.collectAsState()
     val progress by Repo.progress.collectAsState()
@@ -98,6 +99,7 @@ fun Board(
     val sorts by Repo.sortModes.collectAsState()
     val mode = sorts[cat] ?: "popular"
     val isDrama = cat == "Dramas"
+    val isNews = cat == "News"
     val channels = remember(allChannels, cat) { allChannels.filter { it.category == cat } }
     val chIds = remember(channels) { channels.map { it.id }.toSet() }
     val chName = remember(channels) { channels.associate { it.id to it.title } }
@@ -107,6 +109,7 @@ fun Board(
             .mapValues { (_, l) -> l.sortedByDescending { it.published }.take(16) }
     }
 
+    val m = C.margin + inset
     if (channels.isEmpty()) {
         Centered {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -139,7 +142,7 @@ fun Board(
             val firsts = order.mapNotNull { chVideos[it.id]?.firstOrNull() }
             val rest = order.flatMap { chVideos[it.id].orEmpty().drop(1).take(1) }
             (firsts + rest).take(8).map { v ->
-                Slide(v.title, "${chName[v.channelId] ?: ""}  -  ${ago(v.published)}", "NEW", v.hdThumb, v.bigThumb, { onPlayVideos(listOf(v), 0) }, null)
+                Slide(v.title, if (isNews) "${chName[v.channelId] ?: ""}  -  streaming now" else "${chName[v.channelId] ?: ""}  -  ${ago(v.published)}", if (isNews) "LIVE NOW" else "NEW", v.hdThumb, v.bigThumb, { onPlayVideos(listOf(v), 0) }, null)
             }
         }
     }
@@ -180,16 +183,16 @@ fun Board(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val cw = (maxWidth - C.margin * 2) / 5.4f
-        val heroH = maxHeight * 0.62f
+        val cw = (maxWidth - m - C.margin) / 6.3f
+        val heroH = maxHeight * 0.86f
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
             item(key = "hero") {
-                if (slides.isNotEmpty()) Slideshow(slides, heroH) else Spacer(Modifier.height(8.dp))
+                if (slides.isNotEmpty()) Slideshow(slides, heroH, m) else Spacer(Modifier.height(8.dp))
             }
             if (resume.isNotEmpty()) item(key = "resume") {
                 Column(Modifier.padding(top = 6.dp)) {
-                    SectionHeader("Continue Watching")
-                    LazyRow(contentPadding = PaddingValues(horizontal = C.margin, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    SectionHeader("Continue Watching", start = m)
+                    LazyRow(contentPadding = PaddingValues(horizontal = m, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(resume.size) { i ->
                             val r = resume[i]
                             MediaCard(r.image, r.title, r.info, r.onClick, Modifier.width(cw), frac = r.frac, infoColor = C.accent)
@@ -199,7 +202,7 @@ fun Board(
             }
             item(key = "sort") {
                 Row(
-                    Modifier.fillMaxWidth().padding(start = C.margin, end = C.margin, top = 10.dp),
+                    Modifier.fillMaxWidth().padding(start = m, end = m, top = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Txt("Sort channels:", 15, C.sub)
@@ -208,7 +211,7 @@ fun Board(
             }
             items(sorted, key = { it.id }) { ch ->
                 Column(Modifier.padding(top = 8.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(start = C.margin, end = C.margin), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(start = m, end = m), verticalAlignment = Alignment.CenterVertically) {
                         Img(ch.thumb, Modifier.size(30.dp).clip(CircleShape))
                         Spacer(Modifier.width(10.dp))
                         Txt(ch.title, 21, bold = true, maxLines = 1, modifier = Modifier.weight(1f))
@@ -219,8 +222,8 @@ fun Board(
                     val ss = chSeries[ch.id].orEmpty().take(14)
                     val vs = if (isDrama) emptyList() else chVideos[ch.id].orEmpty()
                     if (ss.isEmpty() && vs.isEmpty()) {
-                        Txt("Loading - it appears here after the next refresh.", 15, C.sub, modifier = Modifier.padding(start = C.margin, top = 6.dp, bottom = 10.dp))
-                    } else LazyRow(contentPadding = PaddingValues(horizontal = C.margin, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Txt("Loading - it appears here after the next refresh.", 15, C.sub, modifier = Modifier.padding(start = m, top = 6.dp, bottom = 10.dp))
+                    } else LazyRow(contentPadding = PaddingValues(horizontal = m, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(ss, key = { "s" + it.key }) { s ->
                             val n = s.newEpisodes(progress, seen)
                             MediaCard(
@@ -229,7 +232,7 @@ fun Board(
                             )
                         }
                         itemsIndexed(vs, key = { _, v -> "v" + v.id }) { i, v ->
-                            MediaCard(v.thumb, v.title, ago(v.published), { onPlayVideos(vs, i) }, Modifier.width(cw), frac = progress[v.id]?.fraction ?: 0f)
+                            MediaCard(v.thumb, v.title, if (isNews) "LIVE" else ago(v.published), { onPlayVideos(vs, i) }, Modifier.width(cw), frac = if (isNews) 0f else progress[v.id]?.fraction ?: 0f, badge = if (isNews) "LIVE" else null)
                         }
                     }
                 }
@@ -239,7 +242,7 @@ fun Board(
 }
 
 @Composable
-private fun Slideshow(slides: List<Slide>, height: androidx.compose.ui.unit.Dp) {
+private fun Slideshow(slides: List<Slide>, height: androidx.compose.ui.unit.Dp, m: androidx.compose.ui.unit.Dp) {
     var idx by remember { mutableStateOf(0) }
     var tick by remember { mutableStateOf(0) }
     val n = slides.size
@@ -252,7 +255,7 @@ private fun Slideshow(slides: List<Slide>, height: androidx.compose.ui.unit.Dp) 
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to C.bg, 0.35f to Color(0xCC1C1324), 0.7f to Color.Transparent)))
         Box(Modifier.fillMaxWidth().height(140.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, C.bg))))
         Column(
-            Modifier.align(Alignment.CenterStart).padding(start = C.margin).fillMaxWidth(0.42f),
+            Modifier.align(Alignment.CenterStart).padding(start = m).fillMaxWidth(0.42f),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Txt(s.tag, 13, C.accent, true)

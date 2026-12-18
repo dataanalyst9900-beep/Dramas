@@ -285,8 +285,8 @@ fun MediaCard(
 
 /** ARY-style section header: bold white title on the left, red "See All" on the right. */
 @Composable
-fun SectionHeader(title: String, onSeeAll: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().padding(start = C.margin, end = C.margin, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+fun SectionHeader(title: String, onSeeAll: (() -> Unit)? = null, start: androidx.compose.ui.unit.Dp = C.margin) {
+    Row(Modifier.fillMaxWidth().padding(start = start, end = C.margin, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Txt(title, 22, bold = true, modifier = Modifier.weight(1f))
         if (onSeeAll != null) Focusable(onSeeAll, shape = RoundedCornerShape(6.dp)) {
             Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) { Txt("See All", 15, C.accent, true) }

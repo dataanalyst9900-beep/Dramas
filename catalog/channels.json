@@ -7,11 +7,6 @@
    "id": "UCEeEQxm6qc_qaTE7qTV5aLQ"
   },
   {
-   "name": "ARY Digital HD",
-   "cat": "Dramas",
-   "id": "UC4JCksJF76g_MdzPVBJoC3Q"
-  },
-  {
    "name": "Har Pal Geo",
    "cat": "Dramas",
    "id": "UCe9JSDmyqNgA_l2BzGHq1Ug"
@@ -240,6 +235,31 @@
    "name": "SAMAA TV",
    "cat": "News",
    "handle": "@samaatv"
+  },
+  {
+   "name": "Dunya News",
+   "cat": "News",
+   "handle": "@DunyaNews"
+  },
+  {
+   "name": "PTV News",
+   "cat": "News",
+   "handle": "@ptvnewsofficial"
+  },
+  {
+   "name": "Public News",
+   "cat": "News",
+   "handle": "@publicnewspk"
+  },
+  {
+   "name": "24 News HD",
+   "cat": "News",
+   "handle": "@24NewsHD"
+  },
+  {
+   "name": "Neo News",
+   "cat": "News",
+   "handle": "@NeoNewsOfficial"
   }
  ]
 }

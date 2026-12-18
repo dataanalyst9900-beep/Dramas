@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -31,9 +32,9 @@ class RailItem(val kind: String, val label: String, val screen: Screen)
 
 /** Left-hand menu like Prime Video's: one icon per section, labelled so nobody has to guess. */
 @Composable
-fun SideRail(selected: Screen, items: List<RailItem>, onSelect: (Screen) -> Unit) {
+fun SideRail(selected: Screen, items: List<RailItem>, overlay: Boolean, onSelect: (Screen) -> Unit) {
     Column(
-        Modifier.width(86.dp).fillMaxHeight().background(Color(0xFF150E1C)).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+        Modifier.width(86.dp).fillMaxHeight().background(if (overlay) Brush.horizontalGradient(listOf(Color(0xF2150E1C), Color(0x99150E1C), Color(0x00150E1C))) else Brush.horizontalGradient(listOf(Color(0xFF150E1C), Color(0xFF150E1C)))).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row2()

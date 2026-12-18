@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** App-wide state + JSON persistence (no database needed). */
 object Repo {
+    private const val ARY_ID = "UC4JCksJF76g_MdzPVBJoC3Q"
     private lateinit var app: Context
     private lateinit var prefs: SharedPreferences
     private val lock = Any()
@@ -50,7 +51,7 @@ object Repo {
 
     /** Channel order is the saved order of [channels]; with auto-sort on, the most-watched channels float to the top. */
     val autoSort = MutableStateFlow(false)
-    val uiScale = MutableStateFlow(1f)
+    val uiScale = MutableStateFlow(0.8f)
     val sortModes = MutableStateFlow<Map<String, String>>(emptyMap())
     private val useCounts = HashMap<String, Int>()
     fun usesOf(id: String): Int = useCounts[id] ?: 0
@@ -80,8 +81,8 @@ object Repo {
         proxy.value = prefs.getString("proxy", "") ?: ""
         playTeasers.value = prefs.getBoolean("teasers", true)
         autoSort.value = prefs.getBoolean("autoSort", false)
-        if (!prefs.getBoolean("scaleV2", false)) { prefs.edit().putFloat("uiScale", 1f).putBoolean("scaleV2", true).apply() }   // Netflix-size by default
-        uiScale.value = prefs.getFloat("uiScale", 1f)
+        if (!prefs.getBoolean("scaleV3", false)) { prefs.edit().putFloat("uiScale", 0.8f).putBoolean("scaleV3", true).apply() }   // roomy 1080p layout like Netflix
+        uiScale.value = prefs.getFloat("uiScale", 0.8f)
         sortModes.value = prefs.all.filterKeys { it.startsWith("sort_") }.mapKeys { it.key.removePrefix("sort_") }.mapValues { it.value.toString() }
         favorites.value = (prefs.getStringSet("favs", emptySet()) ?: emptySet()).toSet()
         try {
@@ -129,6 +130,12 @@ object Repo {
             // ARY Digital HD plays fine from Pakistan (tested in the browser); the dead tunnel was what broke it
             channels.value = channels.value.map { if (DefaultVpn.isAry(it.title)) it.copy(useVpn = false) else it }
             prefs.edit().putBoolean("aryVpnOff", true).apply()
+            saveChannels()
+        }
+        if (!prefs.getBoolean("aryRemoved", false)) {
+            // ARY Digital HD no longer serves full episodes on YouTube
+            channels.value = channels.value.filter { it.id != ARY_ID }
+            prefs.edit().putBoolean("aryRemoved", true).apply()
             saveChannels()
         }
         loadStage.value = "Reading watch history"; loadProgress.value = 0.15f
@@ -387,6 +394,13 @@ object Repo {
     /** Adds this channel's videos from the shared catalogue (no YouTube crawling needed). */
     private fun mergeCatalog(chId: String): Int {
         val fromCat = Catalog.videosFor(chId)
+        val news = channels.value.firstOrNull { it.id == chId }?.category == "News"
+        if (news) {
+            // news channels show only what is live right now, never clips: the catalogue's list replaces whatever was there
+            videos.value = videos.value.filter { it.channelId != chId } + fromCat
+            saveVideos()
+            return fromCat.size
+        }
         if (fromCat.isEmpty()) return 0
         val have = videos.value.asSequence().filter { it.channelId == chId }.map { it.id }.toHashSet()
         if (channels.value.none { it.id == chId }) return 0
@@ -425,6 +439,10 @@ object Repo {
     }
 
     private fun refreshChannelNow(ch: Channel, first: Boolean): Int {
+        if (ch.category == "News") {
+            if (Catalog.ensure()) mergeCatalog(ch.id)
+            return videos.value.count { it.channelId == ch.id }
+        }
         if (videos.value.none { it.channelId == ch.id } && Catalog.ensure()) {
             setInfo(ch.id, "running", "Loading from the shared catalogue...")
             mergeCatalog(ch.id)

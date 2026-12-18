@@ -118,9 +118,8 @@ def details(ids):
     for i in range(0, len(ids), 50):
         d = api("videos", part="snippet,contentDetails", id=",".join(ids[i:i + 50]))
         for v in d.get("items", []):
-            if v["snippet"].get("liveBroadcastContent") == "live":
-                continue
-            res[v["id"]] = (v["snippet"]["title"], iso_secs(v["contentDetails"].get("duration")))
+            live = v["snippet"].get("liveBroadcastContent") == "live"
+            res[v["id"]] = (v["snippet"]["title"], iso_secs(v["contentDetails"].get("duration")), live)
     return res
 
 
@@ -149,14 +148,19 @@ def main():
             continue
         cid = info["id"]
         uploads = info["contentDetails"]["relatedPlaylists"]["uploads"]
-        limit = MAX_DRAMA_SCAN if e["cat"] == "Dramas" else MAX_OTHER
+        limit = MAX_DRAMA_SCAN if e["cat"] == "Dramas" else (200 if e["cat"] == "News" else MAX_OTHER)
         rows = scan_uploads(uploads, limit)
         det = details([r[0] for r in rows])
         kept = 0
         for vid, pub in rows:
             if vid not in det:
                 continue
-            title, dur = det[vid]
+            title, dur, live = det[vid]
+            if e["cat"] == "News":
+                if not live:
+                    continue            # news: only the live stream, never clips
+            elif live:
+                continue
             series, ep, is_ep, is_teaser = parse(title)
             short = 0 < dur < MIN_EPISODE_SEC
             teaser = is_teaser or (short and is_ep)

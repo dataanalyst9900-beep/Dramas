@@ -18,7 +18,7 @@ class Rec(
 
 val DIRECTORY: Map<String, List<Rec>> = linkedMapOf(
     "Dramas" to listOf(
-        Rec("ARY Digital HD", "ARY's flagship drama channel", id = "UC4JCksJF76g_MdzPVBJoC3Q"),
+        
         Rec("HUM TV", "HUM Network dramas, full episodes", id = "UCEeEQxm6qc_qaTE7qTV5aLQ"),
         Rec("Har Pal Geo", "Geo Entertainment dramas", handle = "@harpalgeoofficial"),
         Rec("Geo Kahani", "Geo's second drama channel", handle = "@geokahani"),

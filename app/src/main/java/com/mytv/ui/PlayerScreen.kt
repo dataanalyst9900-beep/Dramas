@@ -279,6 +279,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
     var error by remember { mutableStateOf<String?>(null) }
     var flash by remember { mutableStateOf("") }
     var webMode by remember { mutableStateOf(false) }
+    var tryNo by remember { mutableStateOf(0) }
     var nativeMode by remember { mutableStateOf(true) }   // built-in ExoPlayer first, web players only as fallback
     var loading by remember { mutableStateOf(true) }
     var loadPct by remember { mutableStateOf(0.08f) }
@@ -436,7 +437,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             cur, dur, playing,
         )
     }
-    LaunchedEffect(index, webMode, nativeMode) {
+    LaunchedEffect(index, webMode, nativeMode, tryNo) {
         error = null
         cur = 0.0
         dur = 0.0
@@ -460,8 +461,9 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             if (r == null) {
                 // fall back to the web players, and say why
                 nativeErr = failure?.let { Extractor.explain(it) } ?: "no stream found"
-                notice = "Built-in player couldn't open this: $nativeErr. Trying the YouTube web player..."
-                nativeMode = false
+                loading = false
+                error = "This video couldn't be opened: $nativeErr."
+                overlay = true
                 return@LaunchedEffect
             }
             loadPct = 0.55f
@@ -513,8 +515,9 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             override fun onPlayerError(e: PlaybackException) {
                 // a stream address that stopped working: try the web players instead
                 nativeErr = "stream error " + e.errorCodeName + (e.cause?.message?.let { " ($it)" } ?: "")
-                notice = "Built-in player stopped: $nativeErr. Trying the YouTube web player..."
-                nativeMode = false
+                loading = false
+                error = "Playback stopped: $nativeErr."
+                overlay = true
             }
         }
         exo.addListener(l)
@@ -681,7 +684,8 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
                 Txt("Can't play this one", 26, bold = true)
                 Txt(err, 17, C.sub)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TvButton("Open in YouTube app", { openYoutube() }, primary = true)
+                    TvButton("Try again", { tryNo++ }, primary = true)
+                    TvButton("Open in YouTube app", { openYoutube() })
                     if (index + 1 < queue.size) TvButton("Next episode", { next() })
                     TvButton("Back", onExit)
                 }
