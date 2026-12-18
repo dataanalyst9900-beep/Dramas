@@ -1,0 +1,123 @@
+package com.mytv.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
+
+class RailItem(val kind: String, val label: String, val screen: Screen)
+
+/** Left-hand menu like Prime Video's: one icon per section, labelled so nobody has to guess. */
+@Composable
+fun SideRail(selected: Screen, items: List<RailItem>, onSelect: (Screen) -> Unit) {
+    Column(
+        Modifier.width(86.dp).fillMaxHeight().background(Color(0xFF150E1C)).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row2()
+        items.forEach { it0 ->
+            val on = selected == it0.screen
+            Focusable({ onSelect(it0.screen) }, Modifier.width(74.dp), RoundedCornerShape(10.dp)) { f ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    val tint = if (on || f) Color.White else Color(0xFF9A8FAA)
+                    Canvas(Modifier.size(26.dp)) { drawRailIcon(it0.kind, tint) }
+                    Txt(it0.label, 11, tint, on, maxLines = 1)
+                    Box(Modifier.padding(top = 3.dp).width(20.dp).height(3.dp).background(if (on) C.accent else Color.Transparent, RoundedCornerShape(2.dp)))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Row2() {
+    androidx.compose.foundation.layout.Row(Modifier.padding(bottom = 6.dp)) {
+        Txt("My", 17, C.accent, true)
+        Txt("TV", 17, C.text, true)
+    }
+}
+
+private fun DrawScope.drawRailIcon(kind: String, c: Color) {
+    val w = size.width
+    val st = Stroke(width = w * 0.09f, cap = StrokeCap.Round)
+    fun o(x: Float, y: Float) = Offset(w * x, w * y)
+    when (kind) {
+        "search" -> {
+            drawCircle(c, w * 0.30f, o(0.42f, 0.42f), style = st)
+            drawLine(c, o(0.64f, 0.64f), o(0.92f, 0.92f), w * 0.11f, StrokeCap.Round)
+        }
+        "home" -> {
+            val p = Path().apply { moveTo(w * 0.5f, w * 0.1f); lineTo(w * 0.92f, w * 0.48f); lineTo(w * 0.8f, w * 0.48f); lineTo(w * 0.8f, w * 0.88f); lineTo(w * 0.2f, w * 0.88f); lineTo(w * 0.2f, w * 0.48f); lineTo(w * 0.08f, w * 0.48f); close() }
+            drawPath(p, c)
+        }
+        "cartoon" -> {
+            drawCircle(c, w * 0.42f, o(0.5f, 0.5f), style = st)
+            drawCircle(c, w * 0.05f, o(0.36f, 0.4f)); drawCircle(c, w * 0.05f, o(0.64f, 0.4f))
+            drawArc(c, 20f, 140f, false, o(0.28f, 0.28f), Size(w * 0.44f, w * 0.44f), style = st)
+        }
+        "vlog" -> {
+            drawRoundRect(c, o(0.08f, 0.26f), Size(w * 0.62f, w * 0.48f), CornerRadius(w * 0.08f), style = st)
+            val p = Path().apply { moveTo(w * 0.74f, w * 0.44f); lineTo(w * 0.94f, w * 0.3f); lineTo(w * 0.94f, w * 0.7f); lineTo(w * 0.74f, w * 0.56f); close() }
+            drawPath(p, c)
+        }
+        "info" -> {
+            drawCircle(c, w * 0.28f, o(0.5f, 0.36f), style = st)
+            drawLine(c, o(0.38f, 0.74f), o(0.62f, 0.74f), w * 0.09f, StrokeCap.Round)
+            drawLine(c, o(0.42f, 0.9f), o(0.58f, 0.9f), w * 0.09f, StrokeCap.Round)
+        }
+        "movie" -> {
+            drawRoundRect(c, o(0.1f, 0.34f), Size(w * 0.8f, w * 0.54f), CornerRadius(w * 0.06f), style = st)
+            drawLine(c, o(0.1f, 0.34f), o(0.28f, 0.12f), w * 0.09f, StrokeCap.Round)
+            drawLine(c, o(0.42f, 0.34f), o(0.6f, 0.12f), w * 0.09f, StrokeCap.Round)
+            drawLine(c, o(0.74f, 0.34f), o(0.9f, 0.12f), w * 0.09f, StrokeCap.Round)
+        }
+        "news" -> {
+            drawCircle(c, w * 0.42f, o(0.5f, 0.5f), style = st)
+            drawOval(c, o(0.3f, 0.08f), Size(w * 0.4f, w * 0.84f), style = st)
+            drawLine(c, o(0.08f, 0.5f), o(0.92f, 0.5f), w * 0.07f)
+        }
+        "tv" -> {
+            drawRoundRect(c, o(0.06f, 0.2f), Size(w * 0.88f, w * 0.6f), CornerRadius(w * 0.08f), style = st)
+            val p = Path().apply { moveTo(w * 0.42f, w * 0.36f); lineTo(w * 0.66f, w * 0.5f); lineTo(w * 0.42f, w * 0.64f); close() }
+            drawPath(p, c)
+        }
+        "list" -> {
+            val p = Path().apply { moveTo(w * 0.24f, w * 0.1f); lineTo(w * 0.76f, w * 0.1f); lineTo(w * 0.76f, w * 0.9f); lineTo(w * 0.5f, w * 0.68f); lineTo(w * 0.24f, w * 0.9f); close() }
+            drawPath(p, c, style = st)
+        }
+        "add" -> {
+            drawLine(c, o(0.5f, 0.14f), o(0.5f, 0.86f), w * 0.11f, StrokeCap.Round)
+            drawLine(c, o(0.14f, 0.5f), o(0.86f, 0.5f), w * 0.11f, StrokeCap.Round)
+        }
+        else -> { // settings
+            drawCircle(c, w * 0.2f, o(0.5f, 0.5f), style = st)
+            for (k in 0 until 8) {
+                val a = Math.toRadians(k * 45.0)
+                val dx = kotlin.math.cos(a).toFloat(); val dy = kotlin.math.sin(a).toFloat()
+                drawLine(c, o(0.5f + dx * 0.3f, 0.5f + dy * 0.3f), o(0.5f + dx * 0.44f, 0.5f + dy * 0.44f), w * 0.13f, StrokeCap.Round)
+            }
+        }
+    }
+}

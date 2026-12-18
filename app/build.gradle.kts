@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.maaz.dramatv"
+    namespace = "com.mytv"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.maaz.mytv"
+        applicationId = "com.mytv"
         minSdk = 24
         targetSdk = 34
         // every GitHub Actions run has a higher number, which is how the in-app updater knows a build is newer

@@ -1,0 +1,59 @@
+package com.mytv
+
+import android.os.Bundle
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import com.mytv.data.Repo
+import com.mytv.net.Remote
+import com.mytv.net.RemoteHost
+import com.mytv.ui.App
+import com.mytv.ui.AppTheme
+import com.mytv.ui.C
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // keep the last crash so the next launch can show what went wrong
+        val old = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            try { java.io.File(filesDir, "crash.txt").writeText(android.util.Log.getStackTraceString(e).take(3500)) } catch (x: Exception) { }
+            old?.uncaughtException(t, e)
+        }
+        Repo.init(this)
+        RemoteHost.start(this)
+        Remote.keySink = { code -> runOnUiThread { handleRemoteKey(code) } }
+        setContent {
+            AppTheme {
+                Box(Modifier.fillMaxSize().background(C.bg)) { App() }
+            }
+        }
+    }
+
+    private fun handleRemoteKey(code: String) {
+        if (code == "back") {
+            if (Remote.depth > 1) onBackPressedDispatcher.onBackPressed()
+            return
+        }
+        val k = when (code) {
+            "up" -> KeyEvent.KEYCODE_DPAD_UP
+            "down" -> KeyEvent.KEYCODE_DPAD_DOWN
+            "left" -> KeyEvent.KEYCODE_DPAD_LEFT
+            "right" -> KeyEvent.KEYCODE_DPAD_RIGHT
+            "ok" -> KeyEvent.KEYCODE_DPAD_CENTER
+            else -> return
+        }
+        dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, k))
+        dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, k))
+    }
+
+    override fun onDestroy() {
+        Remote.keySink = null
+        RemoteHost.stop()
+        super.onDestroy()
+    }
+}
