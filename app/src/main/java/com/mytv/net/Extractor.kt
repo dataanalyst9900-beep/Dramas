@@ -67,12 +67,12 @@ class Storyboard(
 }
 
 object Extractor {
-    class Resolved(val video: String, val audio: String?, val label: String, val story: Storyboard?, val hls: Boolean = false)
+    class Resolved(val video: String, val audio: String?, val label: String, val story: Storyboard?, val hls: Boolean = false, val ua: String = STREAM_UA)
 
     /** Plain-language reason a video could not be opened. */
     fun explain(e: Throwable): String = when (e) {
         is GeographicRestrictionException -> "the uploader has blocked this video in your country, so it can't be played from here"
-        is SignInConfirmNotBotException -> "YouTube wants this connection to prove it isn't a bot (common on shared free VPN servers)"
+        is SignInConfirmNotBotException -> "YouTube wants this connection to prove it isn't a bot. Sign in under Settings > General > YouTube sign-in to fix this"
         is AgeRestrictedContentException -> "the video is age-restricted"
         is PrivateContentException -> "the video is private"
         is ContentNotAvailableException -> "the video isn't available (${e.message ?: "unknown reason"})"
@@ -92,8 +92,29 @@ object Extractor {
         }
     }
 
-    /** Blocking; call from a background thread. Throws if nothing playable is found. */
+    /** Undoes YouTube's speed-limiting scramble in a stream address, so it plays at full speed. */
+    fun unthrottle(videoId: String, url: String): String {
+        init()
+        return try {
+            org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager.getUrlWithThrottlingParameterDeobfuscated(videoId, url)
+        } catch (e: Throwable) { url }
+    }
+
+    /** Blocking; call from a background thread. Normal route first; if YouTube shows the bot check, the signed-in TV client takes over. */
     fun resolve(videoId: String): Resolved {
+        try {
+            return resolveStd(videoId)
+        } catch (e: Throwable) {
+            if (e is GeographicRestrictionException || e is PrivateContentException || e is InterruptedException) throw e
+            if (YtAuth.signedIn()) {
+                val r = try { YtAuth.resolveTv(videoId) } catch (e2: Throwable) { null }
+                if (r != null) return r
+            }
+            throw e
+        }
+    }
+
+    private fun resolveStd(videoId: String): Resolved {
         init()
         val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
         // best separate video (up to 1080p) + best audio gives the best picture

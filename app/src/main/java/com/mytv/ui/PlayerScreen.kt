@@ -484,7 +484,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             }
             loadPct = 0.55f
             story = r.story
-            val http = DefaultHttpDataSource.Factory().setUserAgent(STREAM_UA).setAllowCrossProtocolRedirects(true)
+            val http = DefaultHttpDataSource.Factory().setUserAgent(r.ua).setAllowCrossProtocolRedirects(true)
                 .setConnectTimeoutMs(8000).setReadTimeoutMs(12000)
                 .setConnectTimeoutMs(10_000).setReadTimeoutMs(15_000)
             if (r.hls) {
