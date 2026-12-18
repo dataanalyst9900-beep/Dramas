@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
             AppTheme {
                 // Compose's default scrolls a focused item to ~30% of the screen even when it is already fully visible,
                 // which dragged the hero up every time Play Now got focus. Scroll only when the item is not fully on screen.
-                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides TvBringIntoView) {
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides com.mytv.ui.TvBringIntoView) {
                     Box(Modifier.fillMaxSize().background(C.bg)) { App() }
                 }
             }
