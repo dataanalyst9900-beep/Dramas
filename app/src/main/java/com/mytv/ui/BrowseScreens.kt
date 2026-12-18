@@ -137,7 +137,11 @@ fun DetailScreen(
 
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 40.dp)) {
         item {
-            Box(Modifier.fillMaxWidth().height(heroH).onFocusChanged { heroFocused = it.hasFocus }) {
+            Box(Modifier.fillMaxWidth().height(heroH).onPreviewKeyEvent { e ->
+                // leaving the hero downwards: release the pin first, so the page scrolls smoothly with no snap-back
+                if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && (e.key == androidx.compose.ui.input.key.Key.DirectionDown || e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.DirectionCenter)) heroFocused = false
+                false
+            }.onFocusChanged { heroFocused = it.hasFocus }) {
                 Img(s.newest.hdThumb, Modifier.fillMaxSize(), s.newest.bigThumb)
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to C.bg, 0.4f to Color(0xCC1C1324), 0.75f to Color.Transparent)))
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.6f to Color.Transparent, 1f to C.bg)))

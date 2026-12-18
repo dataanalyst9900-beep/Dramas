@@ -210,7 +210,11 @@ fun Board(
         }
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 40.dp)) {
             item(key = "hero") {
-                Box(Modifier.onFocusChanged { heroFocused = it.hasFocus }) { if (slides.isNotEmpty()) Slideshow(slides, heroH, m, entryFocus) else Spacer(Modifier.height(8.dp)) }
+                Box(Modifier.onPreviewKeyEvent { e ->
+                // leaving the hero downwards: release the pin first, so the page scrolls smoothly with no snap-back
+                if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && (e.key == androidx.compose.ui.input.key.Key.DirectionDown || e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.DirectionCenter)) heroFocused = false
+                false
+            }.onFocusChanged { heroFocused = it.hasFocus }) { if (slides.isNotEmpty()) Slideshow(slides, heroH, m, entryFocus) else Spacer(Modifier.height(8.dp)) }
             }
             if (resume.isNotEmpty()) item(key = "resume") {
                 Column(Modifier.padding(top = 6.dp)) {
