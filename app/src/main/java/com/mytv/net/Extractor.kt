@@ -87,6 +87,7 @@ object Extractor {
         synchronized(this) {
             if (!ready) {
                 NewPipe.init(HttpDownloader(), Localization("en", "US"), ContentCountry("PK"))
+                org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor.setPoTokenProvider(PoToken)
                 ready = true
             }
         }

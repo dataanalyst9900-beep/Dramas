@@ -20,6 +20,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.mytv.net.YtAuth.init(applicationContext)
+        com.mytv.net.PoToken.init(applicationContext)
         // keep the last crash so the next launch can show what went wrong
         val old = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
