@@ -13,7 +13,7 @@ import androidx.media3.datasource.TransferListener
  * keeps the full speed. Streams whose address has no known size (no "clen") are read normally.
  */
 @UnstableApi
-class ChunkedDataSource(private val factory: DataSource.Factory) : DataSource {
+class ChunkedDataSource(private val factoryFor: (Uri) -> DataSource.Factory) : DataSource {
     private var up: DataSource? = null
     private var spec: DataSpec? = null
     private var pos = 0L
@@ -30,7 +30,7 @@ class ChunkedDataSource(private val factory: DataSource.Factory) : DataSource {
         val clen = dataSpec.uri.getQueryParameter("clen")?.toLongOrNull()
         if (clen == null || clen <= 0L) {
             chunked = false
-            val d = factory.createDataSource()
+            val d = factoryFor(dataSpec.uri).createDataSource()
             up = d
             return d.open(dataSpec)
         }
@@ -45,7 +45,7 @@ class ChunkedDataSource(private val factory: DataSource.Factory) : DataSource {
         up?.close()
         val to = minOf(pos + CHUNK, end)
         val u: Uri = spec!!.uri.buildUpon().appendQueryParameter("range", "$pos-${to - 1}").build()
-        val d = factory.createDataSource()
+        val d = factoryFor(spec!!.uri).createDataSource()
         d.open(spec!!.buildUpon().setUri(u).setPosition(0).setLength(C.LENGTH_UNSET.toLong()).build())
         up = d
         chunkStart = pos
@@ -77,7 +77,7 @@ class ChunkedDataSource(private val factory: DataSource.Factory) : DataSource {
         up = null
     }
 
-    class Factory(private val inner: DataSource.Factory) : DataSource.Factory {
+    class Factory(private val inner: (Uri) -> DataSource.Factory) : DataSource.Factory {
         override fun createDataSource(): DataSource = ChunkedDataSource(inner)
     }
 

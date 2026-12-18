@@ -67,6 +67,25 @@ class Storyboard(
 }
 
 object Extractor {
+    @Volatile var lastPlayNote = ""
+
+    /** Stream addresses are tied to the YouTube client that asked for them (the "c" part); each expects that client's headers. */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    fun httpFor(uri: android.net.Uri): androidx.media3.datasource.DefaultHttpDataSource.Factory {
+        val c = (uri.getQueryParameter("c") ?: "").uppercase()
+        val ua = when {
+            c == "IOS" -> "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+            c == "ANDROID" -> "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip"
+            c == "ANDROID_VR" -> "com.google.android.apps.youtube.vr.oculus/1.62.27 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+            c.startsWith("TV") -> YtAuth.TV_UA
+            else -> STREAM_UA
+        }
+        val h = HashMap<String, String>()
+        if (c.startsWith("WEB") || c.startsWith("MWEB") || c.isEmpty()) { h["Origin"] = "https://www.youtube.com"; h["Referer"] = "https://www.youtube.com/" }
+        return androidx.media3.datasource.DefaultHttpDataSource.Factory().setUserAgent(ua).setAllowCrossProtocolRedirects(true)
+            .setDefaultRequestProperties(h).setConnectTimeoutMs(10_000).setReadTimeoutMs(15_000)
+    }
+
     class Resolved(val video: String, val audio: String?, val label: String, val story: Storyboard?, val hls: Boolean = false, val ua: String = STREAM_UA)
 
     /** Plain-language reason a video could not be opened. */

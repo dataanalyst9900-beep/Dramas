@@ -495,7 +495,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
                 loading = false
                 return@LaunchedEffect
             }
-            val f = ProgressiveMediaSource.Factory(com.mytv.net.ChunkedDataSource.Factory(http))
+            val f = ProgressiveMediaSource.Factory(com.mytv.net.ChunkedDataSource.Factory { u -> com.mytv.net.Extractor.httpFor(u) })
                 .setLoadErrorHandlingPolicy(androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(8))
             val vs = f.createMediaSource(MediaItem.fromUri(r.video))
             exo.setMediaSource(if (r.audio != null) MergingMediaSource(vs, f.createMediaSource(MediaItem.fromUri(r.audio))) else vs)
@@ -541,6 +541,10 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             override fun onPlayerError(e: PlaybackException) {
                 // a stream address that stopped working: try the web players instead
                 nativeErr = "stream error " + e.errorCodeName + (e.cause?.message?.let { " ($it)" } ?: "")
+                (e.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.let {
+                    nativeErr = "YouTube refused the stream (HTTP ${it.responseCode}, client ${it.dataSpec.uri.getQueryParameter("c")})"
+                }
+                com.mytv.net.Extractor.lastPlayNote = nativeErr
                 // an expired or refused stream address (403) usually works on a fresh lookup: redo it quietly, twice at most
                 if (autoRetries < 3) { autoRetries++; tryNo++; return }
                 loading = false
