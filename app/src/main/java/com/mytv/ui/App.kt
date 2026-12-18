@@ -1,5 +1,6 @@
 package com.mytv.ui
 
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
 import android.app.Activity
@@ -255,9 +256,17 @@ private fun Splash() {
 private fun ExitDialog(onStay: () -> Unit, onExit: () -> Unit) {
     val stayFr = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { try { stayFr.requestFocus() } catch (e: Exception) { } }
+    // Back on this dialog means "keep watching", whichever way the remote delivers it
+    BackHandler { onStay() }
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
     Box(
-        Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xD9000000)),
+        Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xD9000000))
+            .onPreviewKeyEvent { e ->
+                if (e.key == androidx.compose.ui.input.key.Key.Back || e.key == androidx.compose.ui.input.key.Key.Escape) {
+                    if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyUp) onStay()
+                    true
+                } else false
+            },
         contentAlignment = Alignment.Center,
     ) {
         Column(
