@@ -26,12 +26,14 @@ jobs:
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk MyTV.apk
           cp phone/build/outputs/apk/debug/phone-debug.apk MyTVRemote.apk
+          echo "${{ github.run_number }}" > version.txt
       - uses: actions/upload-artifact@v4
         with:
           name: MyTV-apks
           path: |
             MyTV.apk
             MyTVRemote.apk
+            version.txt
       - name: Publish release "latest"
         uses: softprops/action-gh-release@v2
         with:
@@ -41,3 +43,4 @@ jobs:
           files: |
             MyTV.apk
             MyTVRemote.apk
+            version.txt

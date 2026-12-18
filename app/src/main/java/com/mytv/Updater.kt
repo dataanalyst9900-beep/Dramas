@@ -59,13 +59,33 @@ object Updater {
     suspend fun check(ctx: Context): Info? = withContext(Dispatchers.IO) {
         try {
             state.value = "Checking for updates..."
+            // first the plain download address: unlike api.github.com it has no per-address request limit (that limit is what gave HTTP 403)
+            try {
+                val v = open(ctx, "https://github.com/$REPO/releases/download/latest/version.txt")
+                v.setRequestProperty("Accept", "*/*")
+                if (v.responseCode == 200) {
+                    val build = v.inputStream.bufferedReader().use { it.readText() }.trim().toIntOrNull()
+                    if (build != null) {
+                        return@withContext if (build > installedBuild(ctx)) {
+                            val info = Info(build, "https://github.com/$REPO/releases/download/latest/$ASSET")
+                            available.value = info
+                            state.value = "Update available: build $build (you have ${installedBuild(ctx)})"
+                            info
+                        } else {
+                            available.value = null
+                            state.value = "You have the latest version (build ${installedBuild(ctx)})"
+                            null
+                        }
+                    }
+                }
+            } catch (e: Exception) { }
             val c = open(ctx, "https://api.github.com/repos/$REPO/releases/tags/latest")
             if (c.responseCode == 404) {
                 state.value = "Update check failed: release not visible (the GitHub repository must be public)."
                 return@withContext null
             }
             if (c.responseCode >= 400) {
-                state.value = "Update check failed (HTTP ${c.responseCode})."
+                state.value = "Update check failed (HTTP ${c.responseCode})" + if (c.responseCode == 403) ": GitHub's request limit for this internet connection - try again later." else "."
                 return@withContext null
             }
             val j = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
