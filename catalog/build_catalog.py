@@ -150,7 +150,12 @@ def main():
         uploads = info["contentDetails"]["relatedPlaylists"]["uploads"]
         limit = MAX_DRAMA_SCAN if e["cat"] == "Dramas" else (200 if e["cat"] == "News" else MAX_OTHER)
         try:
-            rows = scan_uploads(uploads, limit)
+            if e["cat"] == "News":
+                # a 24/7 stream can be older than the newest uploads, so ask YouTube for what is live right now
+                found = api("search", part="snippet", channelId=cid, type="video", eventType="live", maxResults=3).get("items", [])
+                rows = [(it["id"]["videoId"], it["snippet"].get("publishedAt") or "2000-01-01T00:00:00Z") for it in found]
+            else:
+                rows = scan_uploads(uploads, limit)
             det = details([r[0] for r in rows])
         except Exception as ex:          # one broken channel must never stop the whole catalogue
             print("FAILED to list", e["name"], str(ex)[:120])
