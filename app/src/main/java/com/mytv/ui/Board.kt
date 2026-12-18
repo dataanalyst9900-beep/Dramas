@@ -190,7 +190,7 @@ fun Board(
 
     val fm = androidx.compose.ui.platform.LocalFocusManager.current
     BoxWithConstraints(
-        Modifier.fillMaxSize().onKeyEvent { e ->
+        Modifier.fillMaxSize().onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) touched = true; false }.onKeyEvent { e ->
             // Left from the first tile of a row goes to the menu
             if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) {
                 if (!fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Left)) onLeftEdge()
@@ -198,9 +198,22 @@ fun Board(
             } else false
         }
     ) {
-        val cw = (maxWidth - m - C.margin) / 6.3f
-        val heroH = maxOf(maxWidth * 9f / 16f, maxHeight * 0.8f)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+        val cw = (maxWidth - m - C.margin) / 4.3f
+        val heroH = maxHeight * 0.82f
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        var touched by remember { mutableStateOf(false) }
+        // the list must not drift away from the slideshow on its own: until a key is pressed, keep it at the top
+        LaunchedEffect(cat) {
+            var n = 0
+            while (!touched && n < 40) {
+                delay(400); n++
+                if (!touched && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
+                    listState.scrollToItem(0)
+                    runCatching { entryFocus?.requestFocus() }
+                }
+            }
+        }
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 40.dp)) {
             item(key = "hero") {
                 if (slides.isNotEmpty()) Slideshow(slides, heroH, m, entryFocus) else Spacer(Modifier.height(8.dp))
             }
@@ -224,7 +237,18 @@ fun Board(
                     SORT_MODES.forEach { (k, label) -> Chip(label, mode == k) { Repo.setSort(cat, k) } }
                 }
             }
-            items(sorted, key = { it.id }) { ch ->
+            if (isNews) item(key = "newsrow") {
+                val live = sorted.mapNotNull { c -> chVideos[c.id]?.firstOrNull() }
+                Column(Modifier.padding(top = 8.dp)) {
+                    SectionHeader("Live now", start = m)
+                    LazyRow(contentPadding = PaddingValues(horizontal = m, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        itemsIndexed(live, key = { _, v -> "n" + v.id }) { i, v ->
+                            MediaCard(v.thumb, v.title, (chName[v.channelId] ?: "") + "  -  LIVE", { onPlayVideos(live, i) }, Modifier.width(cw), badge = "LIVE")
+                        }
+                    }
+                }
+            }
+            if (!isNews) items(sorted, key = { it.id }) { ch ->
                 Column(Modifier.padding(top = 8.dp)) {
                     Row(Modifier.fillMaxWidth().padding(start = m, end = m), verticalAlignment = Alignment.CenterVertically) {
                         Img(ch.thumb, Modifier.size(30.dp).clip(CircleShape))
