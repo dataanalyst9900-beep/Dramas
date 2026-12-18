@@ -149,8 +149,12 @@ def main():
         cid = info["id"]
         uploads = info["contentDetails"]["relatedPlaylists"]["uploads"]
         limit = MAX_DRAMA_SCAN if e["cat"] == "Dramas" else (200 if e["cat"] == "News" else MAX_OTHER)
-        rows = scan_uploads(uploads, limit)
-        det = details([r[0] for r in rows])
+        try:
+            rows = scan_uploads(uploads, limit)
+            det = details([r[0] for r in rows])
+        except Exception as ex:          # one broken channel must never stop the whole catalogue
+            print("FAILED to list", e["name"], str(ex)[:120])
+            continue
         kept = 0
         for vid, pub in rows:
             if vid not in det:
