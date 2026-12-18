@@ -189,6 +189,7 @@ fun Board(
     }
 
     val fm = androidx.compose.ui.platform.LocalFocusManager.current
+    var touched by remember { mutableStateOf(false) }
     BoxWithConstraints(
         Modifier.fillMaxSize().onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) touched = true; false }.onKeyEvent { e ->
             // Left from the first tile of a row goes to the menu
@@ -201,7 +202,6 @@ fun Board(
         val cw = (maxWidth - m - C.margin) / 4.3f
         val heroH = maxHeight * 0.82f
         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-        var touched by remember { mutableStateOf(false) }
         // the list must not drift away from the slideshow on its own: until a key is pressed, keep it at the top
         LaunchedEffect(cat) {
             var n = 0
