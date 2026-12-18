@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
@@ -48,7 +49,9 @@ import com.mytv.data.Channel
 import com.mytv.data.Repo
 import com.mytv.data.Series
 import com.mytv.data.Video
+import com.mytv.data.finished
 import com.mytv.data.newEpisodes
+import com.mytv.data.newMark
 import com.mytv.data.resumeTarget
 import kotlinx.coroutines.delay
 
@@ -90,6 +93,8 @@ fun Board(
     onSeeAll: (Channel) -> Unit,
     onDiscover: () -> Unit,
     inset: androidx.compose.ui.unit.Dp = 0.dp,
+    entryFocus: androidx.compose.ui.focus.FocusRequester? = null,
+    onLeftEdge: () -> Unit = {},
 ) {
     val allChannels by Repo.channels.collectAsState()
     val progress by Repo.progress.collectAsState()
@@ -103,7 +108,7 @@ fun Board(
     val channels = remember(allChannels, cat) { allChannels.filter { it.category == cat } }
     val chIds = remember(channels) { channels.map { it.id }.toSet() }
     val chName = remember(channels) { channels.associate { it.id to it.title } }
-    val chSeries = remember(series, chIds) { series.filter { it.channelId in chIds }.groupBy { it.channelId } }
+    val chSeries = remember(series, chIds, progress) { series.filter { it.channelId in chIds && !it.finished(progress) }.groupBy { it.channelId } }
     val chVideos = remember(videos, chIds) {
         videos.filter { it.channelId in chIds && !it.isTeaser }.groupBy { it.channelId }
             .mapValues { (_, l) -> l.sortedByDescending { it.published }.take(16) }
@@ -129,7 +134,7 @@ fun Board(
             fun followed(s: Series) = s.key in favs || s.episodes.any { (progress[it.id]?.pos ?: 0L) >= 600L }
             cands.sortedWith(compareByDescending<Series> { followed(it) }.thenByDescending { uses(it) }.thenByDescending { it.latestPublished })
                 .take(8).map { s ->
-                    val n = s.newEpisodes(progress, seen)
+                    val n = s.newMark(progress, seen)
                     Slide(
                         s.title,
                         "Episode ${s.newest.episode}  -  ${chName[s.channelId] ?: ""}  -  ${ago(s.latestPublished)}",
@@ -182,12 +187,21 @@ fun Board(
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val fm = androidx.compose.ui.platform.LocalFocusManager.current
+    BoxWithConstraints(
+        Modifier.fillMaxSize().onKeyEvent { e ->
+            // Left from the first tile of a row goes to the menu
+            if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) {
+                if (!fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Left)) onLeftEdge()
+                true
+            } else false
+        }
+    ) {
         val cw = (maxWidth - m - C.margin) / 6.3f
         val heroH = maxHeight * 0.86f
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
             item(key = "hero") {
-                if (slides.isNotEmpty()) Slideshow(slides, heroH, m) else Spacer(Modifier.height(8.dp))
+                if (slides.isNotEmpty()) Slideshow(slides, heroH, m, entryFocus) else Spacer(Modifier.height(8.dp))
             }
             if (resume.isNotEmpty()) item(key = "resume") {
                 Column(Modifier.padding(top = 6.dp)) {
@@ -225,10 +239,10 @@ fun Board(
                         Txt("Loading - it appears here after the next refresh.", 15, C.sub, modifier = Modifier.padding(start = m, top = 6.dp, bottom = 10.dp))
                     } else LazyRow(contentPadding = PaddingValues(horizontal = m, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(ss, key = { "s" + it.key }) { s ->
-                            val n = s.newEpisodes(progress, seen)
+                            val n = s.newMark(progress, seen)
                             MediaCard(
-                                s.thumb, s.title, "Ep ${s.newest.episode}  -  ${ago(s.latestPublished)}", { onSeries(s) }, Modifier.width(cw),
-                                badge = if (n > 0) (if (n == 1) "NEW EP" else "$n NEW") else null,
+                                s.thumb, s.title, "Ep ${s.newest.episode}  -  ${ago(s.latestPublished)}", { onSeries(s) }, Modifier.width(cw), infoColor = if (n > 0) C.accent else C.sub,
+                                badge = if (n > 0) (if (n == 1) "NEW EP ${s.newest.episode}" else "$n NEW EPS") else null,
                             )
                         }
                         itemsIndexed(vs, key = { _, v -> "v" + v.id }) { i, v ->
@@ -242,7 +256,7 @@ fun Board(
 }
 
 @Composable
-private fun Slideshow(slides: List<Slide>, height: androidx.compose.ui.unit.Dp, m: androidx.compose.ui.unit.Dp) {
+private fun Slideshow(slides: List<Slide>, height: androidx.compose.ui.unit.Dp, m: androidx.compose.ui.unit.Dp, entry: androidx.compose.ui.focus.FocusRequester?) {
     var idx by remember { mutableStateOf(0) }
     var tick by remember { mutableStateOf(0) }
     val n = slides.size
@@ -271,6 +285,7 @@ private fun Slideshow(slides: List<Slide>, height: androidx.compose.ui.unit.Dp, 
                         else false
                     },
                     RoundedCornerShape(10.dp),
+                    entry,
                 ) { f ->
                     Box(Modifier.fillMaxSize().background(if (f) Color.White else Color(0xFFF2F2F2)), contentAlignment = Alignment.Center) {
                         Txt("Play Now", 18, Color(0xFF111111), true)
@@ -297,7 +312,7 @@ fun ChannelPage(ch: Channel, series: List<Series>, videos: List<Video>, onSeries
     val progress by Repo.progress.collectAsState()
     val seen by Repo.seen.collectAsState()
     val isDrama = ch.category == "Dramas"
-    val ss = remember(series, ch) { series.filter { it.channelId == ch.id } }
+    val ss = remember(series, ch, progress) { series.filter { it.channelId == ch.id && !it.finished(progress) } }
     val vs = remember(videos, ch) { videos.filter { it.channelId == ch.id && !it.isTeaser }.sortedByDescending { it.published } }
     Column(Modifier.fillMaxSize().padding(horizontal = C.margin)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
@@ -311,9 +326,10 @@ fun ChannelPage(ch: Channel, series: List<Series>, videos: List<Video>, onSeries
             contentPadding = PaddingValues(top = 6.dp, bottom = 40.dp),
         ) {
             if (isDrama) gridItems(ss, key = { it.key }) { s ->
-                val n = s.newEpisodes(progress, seen)
+                val n = s.newMark(progress, seen)
                 MediaCard(s.thumb, s.title, "Ep ${s.newest.episode}  -  ${ago(s.latestPublished)}", { onSeries(s) }, Modifier.fillMaxWidth(),
-                    badge = if (n > 0) (if (n == 1) "NEW EP" else "$n NEW") else null)
+                    badge = if (n > 0) (if (n == 1) "NEW EP ${s.newest.episode}" else "$n NEW EPS") else null,
+                    infoColor = if (n > 0) C.accent else C.sub)
             } else gridItems(vs, key = { it.id }) { v ->
                 val i = vs.indexOf(v)
                 MediaCard(v.thumb, v.title, ago(v.published), { onPlayVideos(vs, i) }, Modifier.fillMaxWidth(), frac = progress[v.id]?.fraction ?: 0f)

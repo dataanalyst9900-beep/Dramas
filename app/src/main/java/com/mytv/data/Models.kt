@@ -123,6 +123,20 @@ fun dramaSeries(channels: List<Channel>, videos: List<Video>): List<Series> {
 }
 
 /** Episodes released after the last one watched (or after the drama was added to My List); 0 when it isn't followed. */
+/** True once the newest episode has been watched to the end: the drama is finished for now (it reappears when another episode is uploaded). */
+fun Series.finished(progress: Map<String, Progress>): Boolean = episodes.isNotEmpty() && progress[episodes.last().id]?.watched == true
+
+/**
+ * Unwatched new episodes, for the red mark on a tile. A drama you follow counts everything after the last episode you
+ * opened; one you don't follow counts episodes uploaded in the last 3 days.
+ */
+fun Series.newMark(progress: Map<String, Progress>, seen: Map<String, Int>): Int {
+    val followed = newEpisodes(progress, seen)
+    if (episodes.any { progress[it.id] != null } || key in seen) return followed
+    val cutoff = System.currentTimeMillis() - 3L * 86_400_000L
+    return episodes.count { it.published >= cutoff && progress[it.id]?.watched != true }
+}
+
 fun Series.newEpisodes(progress: Map<String, Progress>, seen: Map<String, Int>): Int {
     val lastWatched = episodes.filter { progress[it.id] != null }.maxOfOrNull { it.episode ?: 0 }
     val base = lastWatched ?: seen[key] ?: return 0

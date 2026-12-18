@@ -21,6 +21,11 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -32,7 +37,7 @@ class RailItem(val kind: String, val label: String, val screen: Screen)
 
 /** Left-hand menu like Prime Video's: one icon per section, labelled so nobody has to guess. */
 @Composable
-fun SideRail(selected: Screen, items: List<RailItem>, overlay: Boolean, onSelect: (Screen) -> Unit) {
+fun SideRail(selected: Screen, items: List<RailItem>, overlay: Boolean, railFocus: androidx.compose.ui.focus.FocusRequester, onRight: () -> Boolean, onSelect: (Screen) -> Unit) {
     Column(
         Modifier.width(86.dp).fillMaxHeight().background(if (overlay) Brush.horizontalGradient(listOf(Color(0xF2150E1C), Color(0x99150E1C), Color(0x00150E1C))) else Brush.horizontalGradient(listOf(Color(0xFF150E1C), Color(0xFF150E1C)))).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -40,7 +45,14 @@ fun SideRail(selected: Screen, items: List<RailItem>, overlay: Boolean, onSelect
         Row2()
         items.forEach { it0 ->
             val on = selected == it0.screen
-            Focusable({ onSelect(it0.screen) }, Modifier.width(74.dp), RoundedCornerShape(10.dp)) { f ->
+            Focusable(
+                { onSelect(it0.screen) },
+                Modifier.width(74.dp).onPreviewKeyEvent { e ->
+                    if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight) onRight() else false
+                },
+                RoundedCornerShape(10.dp),
+                if (on) railFocus else null,
+            ) { f ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     val tint = if (on || f) Color.White else Color(0xFF9A8FAA)
                     Canvas(Modifier.size(26.dp)) { drawRailIcon(it0.kind, tint) }

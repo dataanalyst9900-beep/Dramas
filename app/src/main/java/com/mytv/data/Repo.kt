@@ -149,16 +149,36 @@ object Repo {
             progress.value = m
         } catch (e: Exception) { }
         try {
-            val a = JSONArray(file("videos.json").takeIf { it.exists() }?.readText() ?: "[]")
-            loadStage.value = "Loading ${a.length()} videos"
-            videos.value = (0 until a.length()).map { i ->
-                if (i % 300 == 0) loadProgress.value = 0.2f + 0.6f * i / a.length().coerceAtLeast(1)
-                val o = a.getJSONObject(i)
-                if (o.has("s")) Video.restore(
-                    o.getString("i"), o.getString("c"), o.getString("t"), o.optLong("p"), o.optLong("d"),
-                    o.getString("s"), o.getString("k"), if (o.has("e")) o.getInt("e") else null,
-                    o.optInt("f") and 1 != 0, o.optInt("f") and 2 != 0,
-                ) else Video.create(o.getString("i"), o.getString("c"), o.getString("t"), o.optLong("p"), o.optLong("d"))
+            // streaming parse: no JSONObject per video, which roughly halves the time on a TV's slow CPU
+            val f = file("videos.json")
+            if (f.exists()) {
+                loadStage.value = "Loading videos"
+                val out = ArrayList<Video>(4096)
+                val len = f.length().coerceAtLeast(1)
+                android.util.JsonReader(java.io.InputStreamReader(java.io.BufferedInputStream(f.inputStream(), 64 * 1024), Charsets.UTF_8)).use { rd ->
+                    rd.beginArray()
+                    var i = 0
+                    while (rd.hasNext()) {
+                        var id = ""; var c = ""; var t = ""; var p = 0L; var d = 0L; var s: String? = null; var k = ""; var e: Int? = null; var fl = 0
+                        rd.beginObject()
+                        while (rd.hasNext()) {
+                            when (rd.nextName()) {
+                                "i" -> id = rd.nextString(); "c" -> c = rd.nextString(); "t" -> t = rd.nextString()
+                                "p" -> p = rd.nextLong(); "d" -> d = rd.nextLong(); "s" -> s = rd.nextString()
+                                "k" -> k = rd.nextString(); "e" -> e = rd.nextInt(); "f" -> fl = rd.nextInt()
+                                else -> rd.skipValue()
+                            }
+                        }
+                        rd.endObject()
+                        out.add(
+                            if (s != null) Video.restore(id, c, t, p, d, s, k, e, fl and 1 != 0, fl and 2 != 0)
+                            else Video.create(id, c, t, p, d)
+                        )
+                        if (++i % 500 == 0) loadProgress.value = 0.2f + 0.6f * (i / 6000f).coerceAtMost(1f)
+                    }
+                    rd.endArray()
+                }
+                videos.value = out
             }
         } catch (e: Exception) { }
     }
@@ -392,20 +412,20 @@ object Repo {
     }
 
     /** Adds this channel's videos from the shared catalogue (no YouTube crawling needed). */
-    private fun mergeCatalog(chId: String): Int {
+    private fun mergeCatalog(chId: String, save: Boolean = true): Int {
         val fromCat = Catalog.videosFor(chId)
         val news = channels.value.firstOrNull { it.id == chId }?.category == "News"
         if (news) {
             // news channels show only what is live right now, never clips: the catalogue's list replaces whatever was there
             videos.value = videos.value.filter { it.channelId != chId } + fromCat
-            saveVideos()
+            if (save) saveVideos()
             return fromCat.size
         }
         if (fromCat.isEmpty()) return 0
         val have = videos.value.asSequence().filter { it.channelId == chId }.map { it.id }.toHashSet()
         if (channels.value.none { it.id == chId }) return 0
         val add = fromCat.filter { it.id !in have }
-        if (add.isNotEmpty()) { videos.value = videos.value + add; saveVideos() }
+        if (add.isNotEmpty()) { videos.value = videos.value + add; if (save) saveVideos() }
         return add.size
     }
 
@@ -434,7 +454,9 @@ object Repo {
         try {
             if (!Catalog.ensure()) return
             seedFromCatalog()
-            channels.value.forEach { if (Catalog.hasChannel(it.id)) mergeCatalog(it.id) }
+            // one write at the end instead of one per channel, so the screen does not stutter after start-up
+            channels.value.forEach { if (Catalog.hasChannel(it.id)) mergeCatalog(it.id, save = false) }
+            saveVideos()
         } catch (e: Exception) { }
     }
 
