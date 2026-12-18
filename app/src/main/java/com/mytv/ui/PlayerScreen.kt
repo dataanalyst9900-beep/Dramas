@@ -458,12 +458,12 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
                     // a refused attempt is often momentary: try a few times before giving up
                     var last: Throwable? = null
                     var res: Extractor.Resolved? = null
-                    for (a in 0 until 4) {
+                    for (a in 0 until 5) {
                         try { res = kotlinx.coroutines.runInterruptible { Extractor.resolve(video.id) }; break } catch (e: Throwable) {
                             if (e is kotlinx.coroutines.CancellationException) throw e
                             last = e
                             if (e is org.schabi.newpipe.extractor.exceptions.GeographicRestrictionException || e is org.schabi.newpipe.extractor.exceptions.PrivateContentException) break
-                            if (a < 3) kotlinx.coroutines.delay(2000L * (a + 1))
+                            if (a < 4) kotlinx.coroutines.delay(200)
                         }
                     }
                     res ?: throw (last ?: IllegalStateException("No playable stream found"))
@@ -485,7 +485,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             loadPct = 0.55f
             story = r.story
             val http = DefaultHttpDataSource.Factory().setUserAgent(STREAM_UA).setAllowCrossProtocolRedirects(true)
-                .setConnectTimeoutMs(15000).setReadTimeoutMs(25000)
+                .setConnectTimeoutMs(8000).setReadTimeoutMs(12000)
                 .setConnectTimeoutMs(10_000).setReadTimeoutMs(15_000)
             if (r.hls) {
                 exo.setMediaSource(androidx.media3.exoplayer.hls.HlsMediaSource.Factory(http).createMediaSource(MediaItem.fromUri(r.video)))
