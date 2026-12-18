@@ -220,7 +220,6 @@ private fun AppBody() {
         }
         }
     }
-    }
     if (confirmExit) {
         ExitDialog(onStay = { confirmExit = false }, onExit = { (ctx as? Activity)?.finish() })
     }

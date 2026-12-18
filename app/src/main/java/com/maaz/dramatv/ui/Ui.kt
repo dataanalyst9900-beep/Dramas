@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
+import com.maaz.dramatv.data.Repo
 import com.maaz.dramatv.data.Series
 import com.maaz.dramatv.data.Video
 

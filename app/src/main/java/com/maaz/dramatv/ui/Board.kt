@@ -311,8 +311,8 @@ fun ChannelPage(ch: Channel, series: List<Series>, videos: List<Video>, onSeries
                 val n = s.newEpisodes(progress, seen)
                 MediaCard(s.thumb, s.title, "Ep ${s.newest.episode}  -  ${ago(s.latestPublished)}", { onSeries(s) }, Modifier.fillMaxWidth(),
                     badge = if (n > 0) (if (n == 1) "NEW EP" else "$n NEW") else null)
-            } else gridItems(vs.size, key = { vs[it].id }) { i ->
-                val v = vs[i]
+            } else gridItems(vs, key = { it.id }) { v ->
+                val i = vs.indexOf(v)
                 MediaCard(v.thumb, v.title, ago(v.published), { onPlayVideos(vs, i) }, Modifier.fillMaxWidth(), frac = progress[v.id]?.fraction ?: 0f)
             }
         }
