@@ -67,6 +67,7 @@ object Repo {
     val seen = MutableStateFlow<Map<String, Int>>(emptyMap())
 
     private fun file(name: String) = File(app.filesDir, name)
+    fun filesPath(): File = app.filesDir
 
     fun init(context: Context) {
         if (::app.isInitialized) return

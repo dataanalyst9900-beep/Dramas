@@ -73,6 +73,10 @@ fun SettingsScreen(onVpn: () -> Unit, onPhone: () -> Unit) {
             }
         }
 
+        if (tab == "General") {
+            val crash = remember { try { java.io.File(Repo.filesPath(), "last_crash.txt").takeIf { it.exists() }?.readText() } catch (e: Exception) { null } }
+            if (crash != null) Section("Last crash report") { Txt(crash.lines().take(12).joinToString("\n") { it.take(140) }, 12, C.sub) }
+        }
         if (tab == "General") Section("Library") {
             Txt(
                 "When a channel uploads a teaser such as \"Episode 13 Teaser\", it is kept out of the episode list and " +

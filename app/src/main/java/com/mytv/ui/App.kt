@@ -141,7 +141,7 @@ private fun AppBody() {
         return
     }
     // a crash report from the last run is only cleared; nobody needs to see it on screen
-    androidx.compose.runtime.LaunchedEffect(Unit) { try { java.io.File(ctx.filesDir, "crash.txt").delete() } catch (e: Exception) { } }
+    androidx.compose.runtime.LaunchedEffect(Unit) { try { val f = java.io.File(ctx.filesDir, "crash.txt"); if (f.exists()) f.renameTo(java.io.File(ctx.filesDir, "last_crash.txt")) } catch (e: Exception) { } }
 
     if (current is Screen.Player) {
         PlayerScreen(current.queue, current.index) { stack.removeAt(stack.lastIndex) }
