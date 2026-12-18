@@ -132,12 +132,6 @@ fun DetailScreen(
     val heroH = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp / sc * 0.78f).dp
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     var heroFocused by remember { mutableStateOf(false) }
-    // while the Watch/My List buttons have focus the page stays put: focusing them must never scroll the picture away
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        androidx.compose.runtime.snapshotFlow { heroFocused && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) }
-            .collect { off -> if (off) listState.scrollToItem(0) }
-    }
-
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 40.dp)) {
         item {
             Box(Modifier.fillMaxWidth().height(heroH).onPreviewKeyEvent { e ->

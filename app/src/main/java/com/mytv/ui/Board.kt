@@ -203,11 +203,6 @@ fun Board(
         val cw = (maxWidth - m - C.margin) / 4.3f
         val heroH = maxHeight * 0.82f
         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-        // while focus is on the slideshow buttons the list is pinned to the top: focusing them must never scroll the page
-        LaunchedEffect(cat) {
-            androidx.compose.runtime.snapshotFlow { heroFocused && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) }
-                .collect { off -> if (off) listState.scrollToItem(0) }
-        }
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 40.dp)) {
             item(key = "hero") {
                 Box(Modifier.onPreviewKeyEvent { e ->
