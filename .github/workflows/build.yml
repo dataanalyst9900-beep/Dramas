@@ -27,6 +27,7 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk MyTV.apk
           cp phone/build/outputs/apk/debug/phone-debug.apk MyTVRemote.apk
           echo "${{ github.run_number }}" > version.txt
+          grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts > name.txt
       - uses: actions/upload-artifact@v4
         with:
           name: MyTV-apks
@@ -34,6 +35,7 @@ jobs:
             MyTV.apk
             MyTVRemote.apk
             version.txt
+            name.txt
       - name: Publish release "latest"
         uses: softprops/action-gh-release@v2
         with:
@@ -44,3 +46,4 @@ jobs:
             MyTV.apk
             MyTVRemote.apk
             version.txt
+            name.txt

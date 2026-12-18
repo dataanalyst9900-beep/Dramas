@@ -23,10 +23,20 @@ object Updater {
     private const val REPO = "dataanalyst9900-beep/Dramas"
     private const val ASSET = "MyTV.apk"
 
-    data class Info(val build: Int, val url: String)
+    data class Info(val build: Int, val url: String, val name: String = "")
 
     val available = MutableStateFlow<Info?>(null)
     val state = MutableStateFlow("")
+
+    private fun installedName(ctx: Context): String =
+        try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
+
+    /** The public version number (like 1.0) of the newest release; empty if unknown. */
+    private fun latestName(ctx: Context): String = try {
+        val n = open(ctx, "https://github.com/$REPO/releases/download/latest/name.txt")
+        n.setRequestProperty("Accept", "*/*")
+        if (n.responseCode == 200) n.inputStream.bufferedReader().use { it.readText() }.trim().take(12) else ""
+    } catch (e: Exception) { "" }
 
     @Suppress("DEPRECATION")
     private fun installedBuild(ctx: Context): Long {
@@ -67,13 +77,14 @@ object Updater {
                     val build = v.inputStream.bufferedReader().use { it.readText() }.trim().toIntOrNull()
                     if (build != null) {
                         return@withContext if (build > installedBuild(ctx)) {
-                            val info = Info(build, "https://github.com/$REPO/releases/download/latest/$ASSET")
+                            val nm = latestName(ctx)
+                            val info = Info(build, "https://github.com/$REPO/releases/download/latest/$ASSET", nm)
                             available.value = info
-                            state.value = "Update available: build $build (you have ${installedBuild(ctx)})"
+                            state.value = "Update available" + (if (nm.isNotEmpty()) ": version $nm (you have ${installedName(ctx)})" else ".")
                             info
                         } else {
                             available.value = null
-                            state.value = "You have the latest version (build ${installedBuild(ctx)})"
+                            state.value = "You have the latest version (${installedName(ctx)})"
                             null
                         }
                     }
@@ -99,11 +110,11 @@ object Updater {
             if (build > installedBuild(ctx) && url.isNotBlank()) {
                 val info = Info(build, url)
                 available.value = info
-                state.value = "Update available: build $build (you have ${installedBuild(ctx)})"
+                state.value = "Update available."
                 info
             } else {
                 available.value = null
-                state.value = "You have the latest version (build ${installedBuild(ctx)})"
+                state.value = "You have the latest version (${installedName(ctx)})"
                 null
             }
         } catch (e: Exception) {

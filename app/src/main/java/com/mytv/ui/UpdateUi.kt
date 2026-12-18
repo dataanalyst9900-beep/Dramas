@@ -32,7 +32,7 @@ fun UpdateBanner() {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Txt("New version available (build ${i.build}).  $st", 17, C.text, true, maxLines = 1, modifier = Modifier.weight(1f))
+        Txt("New version available" + (if (i.name.isNotEmpty()) " (${i.name})" else "") + ".", 17, C.text, true, maxLines = 1, modifier = Modifier.weight(1f))
         TvButton("Update now", { scope.launch { Updater.install(ctx) } }, tint = C.green)
     }
 }
@@ -44,11 +44,11 @@ fun UpdateSection() {
     val info by Updater.available.collectAsState()
     val st by Updater.state.collectAsState()
     Section("App updates") {
-        Txt("MyTV checks GitHub for a newer build each time it opens and offers to install it.", 15, C.sub)
+        Txt("MyTV checks GitHub for a newer version each time it opens and offers to install it.", 15, C.sub)
         if (st.isNotBlank()) Txt(st, 15, C.text)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TvButton("Check for updates", { scope.launch { Updater.check(ctx) } })
-            if (info != null) TvButton("Install build ${info!!.build}", { scope.launch { Updater.install(ctx) } }, tint = C.green)
+            if (info != null) TvButton("Install " + (info!!.name.ifEmpty { "update" }), { scope.launch { Updater.install(ctx) } }, tint = C.green)
         }
     }
 }
