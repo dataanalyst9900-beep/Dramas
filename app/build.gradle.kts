@@ -15,7 +15,7 @@ android {
         // every GitHub Actions run has a higher number, which is how the in-app updater knows a build is newer
         val buildNo = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionCode = buildNo
-        versionName = "1.$buildNo"
+        versionName = "1.0"   // user-facing version: bump by hand (versionCode stays the build number so updates still work)
     }
 
     // one fixed key for every build, so a new APK can install over the old one
