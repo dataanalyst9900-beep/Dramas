@@ -104,7 +104,8 @@ object Extractor {
             }
         } catch (e: Exception) { null }
         // a live broadcast has no separate files: YouTube serves it as an HLS playlist
-        val live = try { info.hlsUrl } catch (e: Exception) { null }
+        val isLiveStream = info.streamType == org.schabi.newpipe.extractor.stream.StreamType.LIVE_STREAM
+        val live = if (isLiveStream) try { info.hlsUrl } catch (e: Exception) { null } else null
         if (!live.isNullOrBlank()) return Resolved(live, null, "LIVE", null, true)
         val vo = info.videoOnlyStreams.filter { it.isUrl && it.format == MediaFormat.MPEG_4 && it.height <= 1080 }.maxByOrNull { it.height }
         val au = info.audioStreams.filter { it.isUrl && it.format == MediaFormat.M4A }.maxByOrNull { it.averageBitrate }

@@ -1,5 +1,6 @@
 package com.mytv.ui
 
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -189,9 +190,9 @@ fun Board(
     }
 
     val fm = androidx.compose.ui.platform.LocalFocusManager.current
-    var touched by remember { mutableStateOf(false) }
+    var heroFocused by remember { mutableStateOf(false) }
     BoxWithConstraints(
-        Modifier.fillMaxSize().onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) touched = true; false }.onKeyEvent { e ->
+        Modifier.fillMaxSize().onKeyEvent { e ->
             // Left from the first tile of a row goes to the menu
             if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) {
                 if (!fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Left)) onLeftEdge()
@@ -202,20 +203,14 @@ fun Board(
         val cw = (maxWidth - m - C.margin) / 4.3f
         val heroH = maxHeight * 0.82f
         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-        // the list must not drift away from the slideshow on its own: until a key is pressed, keep it at the top
+        // while focus is on the slideshow buttons the list is pinned to the top: focusing them must never scroll the page
         LaunchedEffect(cat) {
-            var n = 0
-            while (!touched && n < 40) {
-                delay(400); n++
-                if (!touched && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
-                    listState.scrollToItem(0)
-                    runCatching { entryFocus?.requestFocus() }
-                }
-            }
+            androidx.compose.runtime.snapshotFlow { heroFocused && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) }
+                .collect { off -> if (off) listState.scrollToItem(0) }
         }
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 40.dp)) {
             item(key = "hero") {
-                if (slides.isNotEmpty()) Slideshow(slides, heroH, m, entryFocus) else Spacer(Modifier.height(8.dp))
+                Box(Modifier.onFocusChanged { heroFocused = it.hasFocus }) { if (slides.isNotEmpty()) Slideshow(slides, heroH, m, entryFocus) else Spacer(Modifier.height(8.dp)) }
             }
             if (resume.isNotEmpty()) item(key = "resume") {
                 Column(Modifier.padding(top = 6.dp)) {

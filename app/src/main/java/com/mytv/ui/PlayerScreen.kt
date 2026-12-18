@@ -452,7 +452,19 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             exo.stop()
             var failure: Throwable? = null
             val r = try {
-                withContext(Dispatchers.IO) { Extractor.resolve(video.id) }
+                withContext(Dispatchers.IO) {
+                    // a refused attempt is often momentary: try a few times before giving up
+                    var last: Throwable? = null
+                    var res: Extractor.Resolved? = null
+                    for (a in 0 until 3) {
+                        try { res = Extractor.resolve(video.id); break } catch (e: Throwable) {
+                            last = e
+                            if (e is org.schabi.newpipe.extractor.exceptions.GeographicRestrictionException || e is org.schabi.newpipe.extractor.exceptions.PrivateContentException) break
+                            if (a < 2) kotlinx.coroutines.delay(1500)
+                        }
+                    }
+                    res ?: throw (last ?: IllegalStateException("No playable stream found"))
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {       // includes linkage errors from the extractor library, which must never crash the app
@@ -462,12 +474,6 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             if (r == null) {
                 // fall back to the web players, and say why
                 nativeErr = failure?.let { Extractor.explain(it) } ?: "no stream found"
-                if (isLive) {
-                    // live news is a stream, not a file: when the direct route is refused, YouTube's own live player still works
-                    notice = "Opening the live player..."
-                    nativeMode = false
-                    return@LaunchedEffect
-                }
                 loading = false
                 error = "This video couldn't be opened: $nativeErr."
                 overlay = true
@@ -530,10 +536,9 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             override fun onPlayerError(e: PlaybackException) {
                 // a stream address that stopped working: try the web players instead
                 nativeErr = "stream error " + e.errorCodeName + (e.cause?.message?.let { " ($it)" } ?: "")
-                if (isLive) { notice = "Opening the live player..."; nativeMode = false } else {
                 loading = false
                 error = "Playback stopped: $nativeErr."
-                overlay = true }
+                overlay = true
             }
         }
         exo.addListener(l)
