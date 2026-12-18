@@ -201,7 +201,7 @@ fun Board(
         }
     ) {
         val cw = (maxWidth - m - C.margin) / 4.3f
-        val heroH = maxHeight * 0.82f
+        val heroH = maxHeight - 64.dp
         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 40.dp)) {
             item(key = "hero") {

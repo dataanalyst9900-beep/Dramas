@@ -16,6 +16,7 @@ import com.mytv.ui.AppTheme
 import com.mytv.ui.C
 
 class MainActivity : ComponentActivity() {
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // keep the last crash so the next launch can show what went wrong
@@ -34,7 +35,11 @@ class MainActivity : ComponentActivity() {
         Remote.keySink = { code -> runOnUiThread { handleRemoteKey(code) } }
         setContent {
             AppTheme {
-                Box(Modifier.fillMaxSize().background(C.bg)) { App() }
+                // Compose's default scrolls a focused item to ~30% of the screen even when it is already fully visible,
+                // which dragged the hero up every time Play Now got focus. Scroll only when the item is not fully on screen.
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides TvBringIntoView) {
+                    Box(Modifier.fillMaxSize().background(C.bg)) { App() }
+                }
             }
         }
     }

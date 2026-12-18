@@ -129,7 +129,7 @@ fun DetailScreen(
     val cw = cardWidth()
     val sc by Repo.uiScale.collectAsState()
     // the screen height in the app's own (scaled) units, so the picture really is a big 16:9 header
-    val heroH = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp / sc * 0.78f).dp
+    val heroH = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp / sc * 0.9f).dp
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     var heroFocused by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 40.dp)) {
