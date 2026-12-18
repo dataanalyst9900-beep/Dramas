@@ -1,5 +1,6 @@
 package com.mytv.ui
 
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -125,11 +126,18 @@ fun DetailScreen(
     val cw = cardWidth()
     val sc by Repo.uiScale.collectAsState()
     // the screen height in the app's own (scaled) units, so the picture really is a big 16:9 header
-    val heroH = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / sc * 9f / 16f).dp
+    val heroH = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp / sc * 0.78f).dp
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var heroFocused by remember { mutableStateOf(false) }
+    // while the Watch/My List buttons have focus the page stays put: focusing them must never scroll the picture away
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        androidx.compose.runtime.snapshotFlow { heroFocused && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) }
+            .collect { off -> if (off) listState.scrollToItem(0) }
+    }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 40.dp)) {
         item {
-            Box(Modifier.fillMaxWidth().height(heroH)) {
+            Box(Modifier.fillMaxWidth().height(heroH).onFocusChanged { heroFocused = it.hasFocus }) {
                 Img(s.newest.hdThumb, Modifier.fillMaxSize(), s.newest.bigThumb)
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to C.bg, 0.4f to Color(0xCC1C1324), 0.75f to Color.Transparent)))
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.6f to Color.Transparent, 1f to C.bg)))
