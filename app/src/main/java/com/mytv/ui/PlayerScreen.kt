@@ -483,6 +483,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             loadPct = 0.55f
             story = r.story
             val http = DefaultHttpDataSource.Factory().setUserAgent(STREAM_UA).setAllowCrossProtocolRedirects(true)
+                .setConnectTimeoutMs(15000).setReadTimeoutMs(25000)
                 .setConnectTimeoutMs(10_000).setReadTimeoutMs(15_000)
             if (r.hls) {
                 exo.setMediaSource(androidx.media3.exoplayer.hls.HlsMediaSource.Factory(http).createMediaSource(MediaItem.fromUri(r.video)))
@@ -493,6 +494,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
                 return@LaunchedEffect
             }
             val f = ProgressiveMediaSource.Factory(com.mytv.net.ChunkedDataSource.Factory(http))
+                .setLoadErrorHandlingPolicy(androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(8))
             val vs = f.createMediaSource(MediaItem.fromUri(r.video))
             exo.setMediaSource(if (r.audio != null) MergingMediaSource(vs, f.createMediaSource(MediaItem.fromUri(r.audio))) else vs)
             exo.prepare()
@@ -538,7 +540,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
                 // a stream address that stopped working: try the web players instead
                 nativeErr = "stream error " + e.errorCodeName + (e.cause?.message?.let { " ($it)" } ?: "")
                 // an expired or refused stream address (403) usually works on a fresh lookup: redo it quietly, twice at most
-                if (autoRetries < 2 && e.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) { autoRetries++; tryNo++; return }
+                if (autoRetries < 3) { autoRetries++; tryNo++; return }
                 loading = false
                 error = "Playback stopped: $nativeErr."
                 overlay = true
