@@ -1,5 +1,6 @@
 package com.mytv.ui
 
+import com.mytv.data.isVertical
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
