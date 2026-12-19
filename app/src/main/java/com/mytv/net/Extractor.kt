@@ -129,6 +129,8 @@ object Extractor {
             return r
         } catch (e: Throwable) {
             lastResolveNote = "last lookup failed: " + explain(e)
+            if (e !is GeographicRestrictionException && e !is PrivateContentException && e !is InterruptedException &&
+                e !is kotlinx.coroutines.CancellationException) PoToken.invalidate()
             throw e
         }
     }

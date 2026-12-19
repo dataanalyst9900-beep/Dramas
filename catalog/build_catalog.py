@@ -187,6 +187,8 @@ def main():
                 continue
             if e["cat"] == "Punjabi" and dur < 75 * 60:
                 continue            # full films only, not songs and clips
+            if e["cat"] == "Vloggers" and (dur < 191 or "#short" in title.lower()):
+                continue            # phone-shaped clips: half a TV screen
             if e["cat"] == "Informative" and 0 < dur < 120:
                 continue            # no shorts
             o = {"i": vid, "c": cid, "t": title, "p": ts_ms(pub), "d": dur, "s": series,

@@ -111,7 +111,7 @@ fun Board(
     val chName = remember(channels) { channels.associate { it.id to it.title } }
     val chSeries = remember(series, chIds, progress) { series.filter { it.channelId in chIds && !it.finished(progress) }.groupBy { it.channelId } }
     val chVideos = remember(videos, chIds) {
-        videos.filter { it.channelId in chIds && !it.isTeaser }.groupBy { it.channelId }
+        videos.filter { it.channelId in chIds && !it.isTeaser && !(cat == "Vloggers" && it.isVertical()) }.groupBy { it.channelId }
             .mapValues { (_, l) -> l.sortedByDescending { it.published }.take(16) }
     }
 
@@ -354,7 +354,7 @@ fun ChannelPage(ch: Channel, series: List<Series>, videos: List<Video>, onSeries
     val seen by Repo.seen.collectAsState()
     val isDrama = ch.category == "Dramas"
     val ss = remember(series, ch, progress) { series.filter { it.channelId == ch.id && !it.finished(progress) } }
-    val vs = remember(videos, ch) { videos.filter { it.channelId == ch.id && !it.isTeaser }.sortedByDescending { it.published } }
+    val vs = remember(videos, ch) { videos.filter { it.channelId == ch.id && !it.isTeaser && !(ch.category == "Vloggers" && it.isVertical()) }.sortedByDescending { it.published } }
     Column(Modifier.fillMaxSize().padding(horizontal = C.margin)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
             Img(ch.thumb, Modifier.size(44.dp).clip(CircleShape))

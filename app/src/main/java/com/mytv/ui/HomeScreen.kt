@@ -103,7 +103,7 @@ fun HomeScreen(
     val catRows = remember(channels, videos) {
         channels.map { it.category }.filter { it != "Dramas" }.distinct().mapNotNull { cat ->
             val ids = channels.filter { it.category == cat }.map { it.id }.toSet()
-            val l = videos.asSequence().filter { it.channelId in ids }.sortedByDescending { it.published }.take(15).toList()
+            val l = videos.asSequence().filter { it.channelId in ids && !(cat == "Vloggers" && it.isVertical()) }.sortedByDescending { it.published }.take(15).toList()
             if (l.isEmpty()) null else cat to l
         }
     }

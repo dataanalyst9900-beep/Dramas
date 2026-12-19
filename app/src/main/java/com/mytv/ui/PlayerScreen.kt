@@ -545,6 +545,7 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
                     nativeErr = "YouTube refused the stream (HTTP ${it.responseCode}, client ${it.dataSpec.uri.getQueryParameter("c")})"
                 }
                 com.mytv.net.Extractor.lastPlayNote = nativeErr
+                if (nativeErr.contains("403") || nativeErr.contains("refused")) com.mytv.net.PoToken.invalidate()
                 // an expired or refused stream address (403) usually works on a fresh lookup: redo it quietly, twice at most
                 if (autoRetries < 3) { autoRetries++; tryNo++; return }
                 loading = false
@@ -910,12 +911,23 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSeekArc(ink: Co
 
 @Composable
 private fun LoadingOverlay(v: Video, text: String, pct: Float = 0.1f) {
+    // a calm wait: the bar always creeps forward and the words say what is happening, so it never looks stuck
+    var secs by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); secs++ } }
+    val creep = 0.92f * (1f - kotlin.math.exp(-secs / 9f))
+    val shown = maxOf(pct, creep)
+    val msg = when {
+        secs < 5 -> text
+        secs < 10 -> "Getting a safe connection to YouTube"
+        secs < 18 -> "Almost there. The first video after opening the app takes a little longer"
+        else -> "Still working on it in the background. Press Back any time to leave"
+    }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Img(v.bigThumb, Modifier.fillMaxSize().alpha(0.28f))
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Txt(if (v.isEpisode || v.isTeaser) v.series else v.title, 28, bold = true, maxLines = 1)
             if (v.episode != null) Txt(if (v.isTeaser) "Teaser - Episode ${v.episode}" else "Episode ${v.episode}", 18, C.sub)
-            ProgressLoader(pct, text, Modifier.width(380.dp), NF_RED)
+            ProgressLoader(shown, msg, Modifier.width(520.dp), NF_RED)
         }
     }
 }

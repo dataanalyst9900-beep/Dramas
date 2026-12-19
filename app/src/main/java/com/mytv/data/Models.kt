@@ -142,3 +142,6 @@ fun Series.newEpisodes(progress: Map<String, Progress>, seen: Map<String, Int>):
     val base = lastWatched ?: seen[key] ?: return 0
     return episodes.count { (it.episode ?: 0) > base }
 }
+
+/** Phone-shaped uploads (Shorts and other vertical clips): they fill half of a TV screen, so the Vlogs tab skips them. */
+fun Video.isVertical(): Boolean = durationSec in 1..190 || title.contains("#short", ignoreCase = true)

@@ -170,6 +170,13 @@ async function mint(it,id){
         }
     }
 
+    /** Throws the current token session away: the next lookup gets a brand-new visitor id and token (a session YouTube tagged as a bot never recovers). */
+    @Synchronized fun invalidate() {
+        session?.let { sx -> main.post { try { sx.web.destroy() } catch (e: Throwable) {} } }
+        session = null
+        note = "token reset, a fresh one is made on the next video"
+    }
+
     private fun result(videoId: String): PoTokenResult? {
         val s = get() ?: return null
         return try {
