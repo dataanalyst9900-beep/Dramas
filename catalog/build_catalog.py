@@ -15,7 +15,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(os.path.dirname(HERE), "catalog.json")
 PREV_URL = os.environ.get("PREV_URL", "")
 MIN_EPISODE_SEC = 30 * 60
-MAX_DRAMA_SCAN = 400      # newest uploads looked at per drama channel
+MAX_DRAMA_SCAN = 9000     # first run: how far back each drama channel is read (later runs only read what is new)
+KEEP_DRAMA = 800          # newest videos kept per drama channel (the apps keep this many)
+FULL = os.environ.get("FULL_SCAN", "") == "1"
 MAX_OTHER = 40            # newest uploads kept per non-drama channel
 
 
@@ -96,9 +98,9 @@ def resolve(entry, prev_ids):
     return None
 
 
-def scan_uploads(playlist, limit):
-    out, token = [], None
-    while len(out) < limit:
+def scan_uploads(playlist, limit, since_ms=None):
+    out, token, stop = [], None, False
+    while len(out) < limit and not stop:
         p = {"part": "contentDetails", "playlistId": playlist, "maxResults": 50}
         if token:
             p["pageToken"] = token
@@ -106,6 +108,9 @@ def scan_uploads(playlist, limit):
         for it in d.get("items", []):
             cd = it["contentDetails"]
             if cd.get("videoPublishedAt"):
+                if since_ms is not None and ts_ms(cd["videoPublishedAt"]) < since_ms:
+                    stop = True
+                    continue
                 out.append((cd["videoId"], cd["videoPublishedAt"]))
         token = d.get("nextPageToken")
         if not token:
@@ -141,6 +146,10 @@ def main():
     prev = load_prev()
     prev_ids = {c["name"]: c["id"] for c in prev.get("channels", []) if "name" in c}
     channels, videos = [], []
+    scan_mark = dict(prev.get("scan", {}))
+    prev_by_ch = {}
+    for v in prev.get("videos", []):
+        prev_by_ch.setdefault(v["c"], []).append(v)
     for e in cfg:
         try:
             info = resolve(e, prev_ids)
@@ -159,7 +168,10 @@ def main():
                 found = api("search", part="snippet", channelId=cid, type="video", eventType="live", maxResults=10).get("items", [])
                 rows = [(it["id"]["videoId"], it["snippet"].get("publishedAt") or "2000-01-01T00:00:00Z") for it in found]
             else:
-                rows = scan_uploads(uploads, limit)
+                since = None
+                if e["cat"] == "Dramas" and not FULL and cid in scan_mark and prev_by_ch.get(cid):
+                    since = scan_mark[cid] - 2 * 86400 * 1000      # only what is new since the last run
+                rows = scan_uploads(uploads, limit, since)
             det = details([r[0] for r in rows])
             if e["cat"] == "News":
                 # one tile per channel: the live stream with the most people watching (the real 24/7 broadcast)
@@ -170,6 +182,7 @@ def main():
             print("FAILED to list", e["name"], str(ex)[:120])
             continue
         kept = 0
+        new_rows = []
         for vid, pub in rows:
             if vid not in det:
                 continue
@@ -195,14 +208,22 @@ def main():
                  "k": norm(series), "f": (1 if episode else 0) | (2 if teaser else 0)}
             if ep is not None:
                 o["e"] = ep
-            videos.append(o)
+            new_rows.append(o)
             kept += 1
+        if e["cat"] == "Dramas":
+            got = {o["i"] for o in new_rows}
+            merged = new_rows + [v for v in prev_by_ch.get(cid, []) if v["i"] not in got]
+            merged.sort(key=lambda o: o["p"], reverse=True)
+            new_rows = merged[:KEEP_DRAMA]
+            if rows:
+                scan_mark[cid] = max(scan_mark.get(cid, 0), max(ts_ms(r[1]) for r in rows))
+        videos.extend(new_rows)
         thumb = info["snippet"]["thumbnails"].get("default", {}).get("url", "")
         channels.append({"id": cid, "name": e["name"], "title": info["snippet"]["title"], "thumb": thumb, "cat": e["cat"], "subs": int(info["statistics"].get("subscriberCount", 0))})
         print(f"{e['name']}: {kept} videos")
     if not channels:
         sys.exit("nothing resolved - refusing to publish an empty catalogue")
-    out = {"v": 1, "t": int(time.time() * 1000), "channels": channels, "videos": videos}
+    out = {"v": 1, "t": int(time.time() * 1000), "channels": channels, "videos": videos, "scan": scan_mark}
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
     print("wrote", OUT, len(videos), "videos", os.path.getsize(OUT) // 1024, "KB")
