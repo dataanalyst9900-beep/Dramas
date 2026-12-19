@@ -167,7 +167,7 @@ fun Board(
                 val left = p?.let { ((it.dur - it.pos) / 60).coerceAtLeast(1) }
                 ResumeCard(
                     ep.thumb, s.title, if (left != null) "Ep ${ep.episode}  -  $left min left" else "Up next: Ep ${ep.episode}",
-                    p?.fraction ?: 0f, touched.maxOf { it.updated }, { onPlayFrom(s, s.episodes.indexOf(ep)) },
+                    p?.fraction ?: 0f, touched.maxOf { it.updated }, { onSeries(s) },
                 )
             }
         } else {
@@ -204,6 +204,7 @@ fun Board(
         val cw = (maxWidth - m - C.margin) / 4.3f
         val heroH = maxHeight - 64.dp
         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        androidx.compose.runtime.LaunchedEffect(heroFocused) { if (heroFocused) try { listState.animateScrollToItem(0) } catch (e: Exception) { } }
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 40.dp)) {
             item(key = "hero") {
                 Box(Modifier.onPreviewKeyEvent { e ->

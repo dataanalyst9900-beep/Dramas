@@ -162,7 +162,7 @@ def main():
             continue
         cid = info["id"]
         uploads = info["contentDetails"]["relatedPlaylists"]["uploads"]
-        limit = MAX_DRAMA_SCAN if e["cat"] == "Dramas" else (200 if e["cat"] == "News" else MAX_OTHER)
+        limit = MAX_DRAMA_SCAN if e["cat"] == "Dramas" else (200 if e["cat"] == "News" else (150 if e["cat"] == "Punjabi" else MAX_OTHER))
         try:
             if e["cat"] == "News":
                 # a 24/7 stream can be older than the newest uploads, so ask YouTube for what is live right now

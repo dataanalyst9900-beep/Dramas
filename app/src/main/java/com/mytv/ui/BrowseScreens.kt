@@ -132,6 +132,7 @@ fun DetailScreen(
     val heroH = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp / sc * 0.9f).dp
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     var heroFocused by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(heroFocused) { if (heroFocused) try { listState.animateScrollToItem(0) } catch (e: Exception) { } }
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 40.dp)) {
         item {
             Box(Modifier.fillMaxWidth().height(heroH).onPreviewKeyEvent { e ->

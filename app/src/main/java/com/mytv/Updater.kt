@@ -26,6 +26,8 @@ object Updater {
     data class Info(val build: Int, val url: String, val name: String = "")
 
     val available = MutableStateFlow<Info?>(null)
+    /** 0..100 while the APK downloads (-1 = size unknown); null when idle. Drives the full-screen download page. */
+    val progress = MutableStateFlow<Int?>(null)
     val state = MutableStateFlow("")
 
     private fun installedName(ctx: Context): String =
@@ -137,6 +139,7 @@ object Updater {
             } catch (e: Exception) { }
             return
         }
+        progress.value = -1
         val file = withContext(Dispatchers.IO) {
             try {
                 var url = info.url
@@ -159,7 +162,7 @@ object Updater {
                             done += n
                             if (total > 0) {
                                 val pct = (done * 100 / total).toInt()
-                                if (pct != lastPct) { lastPct = pct; state.value = "Downloading update... $pct%" }
+                                if (pct != lastPct) { lastPct = pct; progress.value = pct; state.value = "Downloading update... $pct%" }
                             }
                         }
                     }
@@ -169,7 +172,9 @@ object Updater {
                 state.value = "Download failed: ${e.message}"
                 null
             }
-        } ?: return
+        }
+        progress.value = null
+        if (file == null) return
         try {
             val uri = FileProvider.getUriForFile(app, app.packageName + ".updates", file)
             app.startActivity(

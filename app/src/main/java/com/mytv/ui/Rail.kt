@@ -37,7 +37,10 @@ class RailItem(val kind: String, val label: String, val screen: Screen)
 
 /** Left-hand menu like Prime Video's: one icon per section, labelled so nobody has to guess. */
 @Composable
-fun SideRail(selected: Screen, items: List<RailItem>, overlay: Boolean, railFocus: androidx.compose.ui.focus.FocusRequester, onRight: () -> Boolean, onSelect: (Screen) -> Unit) {
+fun SideRail(
+    selected: Screen, items: List<RailItem>, overlay: Boolean, railFocus: androidx.compose.ui.focus.FocusRequester, onRight: () -> Boolean, onSelect: (Screen) -> Unit,
+    reorder: String? = null, onLongPress: (String) -> Unit = {}, onMove: (String, Int) -> Unit = { _, _ -> }, onDone: () -> Unit = {},
+) {
     val bg = if (overlay) Brush.horizontalGradient(listOf(Color(0xF0150E1C), Color(0xB0150E1C)))
     else Brush.horizontalGradient(listOf(Color(0xFF150E1C), Color(0xFF150E1C)))
     Column(
@@ -45,12 +48,26 @@ fun SideRail(selected: Screen, items: List<RailItem>, overlay: Boolean, railFocu
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Row2()
-        items.forEach { it0 ->
+        items.forEach { it0 -> androidx.compose.runtime.key(it0.label) {
             val on = selected == it0.screen
+            val moving = reorder == it0.label
             Focusable(
                 { onSelect(it0.screen) },
                 Modifier.width(60.dp).onPreviewKeyEvent { e ->
-                    if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight) onRight() else false
+                    val k = e.key
+                    val ok = k == Key.DirectionCenter || k == Key.Enter
+                    val rep = e.nativeKeyEvent.repeatCount
+                    if (reorder != null) {
+                        // arranging the menu: up/down moves this item, OK or Back finishes
+                        if (moving && e.type == KeyEventType.KeyDown && rep == 0) when {
+                            k == Key.DirectionUp -> onMove(it0.label, -1)
+                            k == Key.DirectionDown -> onMove(it0.label, 1)
+                            ok || k == Key.Back || k == Key.Escape -> onDone()
+                        }
+                        if (!moving && e.type == KeyEventType.KeyDown && rep == 0 && (ok || k == Key.Back || k == Key.Escape)) onDone()
+                        true
+                    } else if (ok && e.type == KeyEventType.KeyDown && rep >= 1) { onLongPress(it0.label); true }
+                    else if (e.type == KeyEventType.KeyDown && k == Key.DirectionRight) onRight() else false
                 },
                 RoundedCornerShape(12.dp),
                 if (on) railFocus else null,
@@ -58,22 +75,24 @@ fun SideRail(selected: Screen, items: List<RailItem>, overlay: Boolean, railFocu
                 // selected tab = solid red tile, so you always know where you are; focus adds the white ring
                 val tint = if (on) Color.White else if (f) Color.White else Color(0xFF8E84A0)
                 Column(
-                    Modifier.fillMaxWidth().background(if (on) C.accent else if (f) Color(0x33FFFFFF) else Color.Transparent).padding(vertical = 7.dp),
+                    Modifier.fillMaxWidth().background(if (moving) Color(0xFF3B6EF0) else if (on) C.accent else if (f) Color(0x33FFFFFF) else Color.Transparent).padding(vertical = 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    if (moving) Txt("\u25B2", 9, Color.White, true)
                     Canvas(Modifier.size(24.dp)) { drawRailIcon(it0.kind, tint) }
-                    Txt(it0.label, 10, tint, on, maxLines = 1)
+                    Txt(it0.label, 10, tint, on || moving, maxLines = 1)
+                    if (moving) Txt("\u25BC", 9, Color.White, true)
                 }
             }
-        }
+        } }
     }
 }
 
 @Composable
 private fun Row2() {
     androidx.compose.foundation.layout.Row(Modifier.padding(bottom = 6.dp)) {
-        Txt("My", 17, C.accent, true)
-        Txt("TV", 17, C.text, true)
+        Txt("MY", 17, C.accent, true)
+        Txt(" TV", 17, C.text, true)
     }
 }
 

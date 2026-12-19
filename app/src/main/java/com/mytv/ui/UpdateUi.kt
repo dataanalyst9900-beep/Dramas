@@ -3,6 +3,10 @@ package com.mytv.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,3 +56,27 @@ fun UpdateSection() {
         }
     }
 }
+
+/** Full-screen page while the new version downloads, so nobody wonders whether Update did anything. */
+@Composable
+fun UpdateOverlay(pct: Int) {
+    androidx.compose.foundation.layout.Box(
+        Modifier.fillMaxSize().background(C.bg).androidx_clickBlock(),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row { Txt("MY", 40, C.accent, true); Txt(" TV", 40, C.text, true) }
+            Txt("Downloading the new version", 24, C.text, true)
+            val f = if (pct < 0) 0.04f else (pct / 100f).coerceIn(0.02f, 1f)
+            androidx.compose.foundation.layout.Box(Modifier.width(420.dp).height(10.dp).background(C.surface, RoundedCornerShape(5.dp))) {
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth(f).height(10.dp).background(C.accent, RoundedCornerShape(5.dp)))
+            }
+            Txt(if (pct < 0) "Starting..." else "$pct%", 18, C.sub)
+            Txt("The installer opens by itself when this finishes.", 14, C.sub)
+        }
+    }
+}
+
+private fun Modifier.androidx_clickBlock(): Modifier = this.clickable(
+    interactionSource = androidx.compose.foundation.interaction.MutableInteractionSource(), indication = null,
+) { }

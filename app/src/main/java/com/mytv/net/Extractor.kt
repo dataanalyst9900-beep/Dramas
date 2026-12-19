@@ -92,7 +92,7 @@ object Extractor {
     /** Plain-language reason a video could not be opened. */
     fun explain(e: Throwable): String = when (e) {
         is GeographicRestrictionException -> "the uploader has blocked this video in your country, so it can't be played from here"
-        is SignInConfirmNotBotException -> "YouTube wants this connection to prove it isn't a bot. Sign in under Settings > General > YouTube sign-in to fix this"
+        is SignInConfirmNotBotException -> "YouTube is checking this connection (bot check). It is retried automatically with a fresh token - ${PoToken.note}"
         is AgeRestrictedContentException -> "the video is age-restricted"
         is PrivateContentException -> "the video is private"
         is ContentNotAvailableException -> "the video isn't available (${e.message ?: "unknown reason"})"

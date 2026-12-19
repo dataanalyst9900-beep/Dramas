@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -171,14 +172,24 @@ private fun AppBody() {
         if (current is Screen.Home || current is Screen.Category) { kotlinx.coroutines.delay(250); runCatching { entryFocus.requestFocus() } }
     }
     val toRail: () -> Unit = { runCatching { railFocus.requestFocus() } }
-    Box(Modifier.fillMaxSize().onKeyEvent { e ->
+    // the menu order is the person's own: hold OK on an item, then move it up or down
+    val railPrefs = remember { ctx.getSharedPreferences("dramatv", android.content.Context.MODE_PRIVATE) }
+    var railOrder by remember { mutableStateOf((railPrefs.getString("railOrder", "") ?: "").split(",").filter { it.isNotBlank() }) }
+    val railItems = remember(railOrder) { RAIL.sortedBy { r -> railOrder.indexOf(r.label).let { if (it < 0) 99 else it } } }
+    var reordering by remember { mutableStateOf<String?>(null) }
+    val moveRail: (String, Int) -> Unit = { label, d ->
+        val l = railItems.map { it.label }.toMutableList()
+        val i = l.indexOf(label); val j = i + d
+        if (i >= 0 && j in l.indices) { l.removeAt(i); l.add(j, label); railOrder = l; railPrefs.edit().putString("railOrder", l.joinToString(",")).apply() }
+    }
+    Box(Modifier.fillMaxSize().focusProperties { canFocus = !confirmExit }.onKeyEvent { e ->
         if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.DirectionLeft) {
             if (!fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Left)) toRail()
             true
         } else false
     }) {
     androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
-        if (!fullBleed) SideRail(navSelected, RAIL, false, railFocus, toContent, { tab(it) })
+        if (!fullBleed) SideRail(navSelected, railItems, false, railFocus, toContent, { tab(it) }, reordering, { reordering = it }, moveRail, { reordering = null })
         Column(Modifier.weight(1f).fillMaxHeight()) {
         UpdateBanner()
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -229,7 +240,9 @@ private fun AppBody() {
         }
     }
     // on the browsing pages the picture runs behind the menu, so the rail floats over it
-    if (fullBleed) SideRail(navSelected, RAIL, true, railFocus, toContent, { tab(it) })
+    if (fullBleed) SideRail(navSelected, railItems, true, railFocus, toContent, { tab(it) }, reordering, { reordering = it }, moveRail, { reordering = null })
+    val dl by com.mytv.Updater.progress.collectAsState()
+    dl?.let { UpdateOverlay(it) }
     if (confirmExit) {
         ExitDialog(onStay = { confirmExit = false }, onExit = { (ctx as? Activity)?.finish() })
     }
@@ -242,8 +255,8 @@ private fun Splash() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Txt("My", 52, C.accent, true)
-                Txt("TV", 52, C.text, true)
+                Txt("MY", 52, C.accent, true)
+                Txt(" TV", 52, C.text, true)
             }
             val p by Repo.loadProgress.collectAsState()
             val stage by Repo.loadStage.collectAsState()
@@ -278,8 +291,8 @@ private fun ExitDialog(onStay: () -> Unit, onExit: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row {
-                Txt("My", 34, C.accent, true)
-                Txt("TV", 34, androidx.compose.ui.graphics.Color.White, true)
+                Txt("MY", 34, C.accent, true)
+                Txt(" TV", 34, androidx.compose.ui.graphics.Color.White, true)
             }
             Spacer(Modifier.height(6.dp))
             Txt("Leaving already?", 24, bold = true)
@@ -309,8 +322,8 @@ private fun TopNav(selected: Screen, cats: List<String>, onSelect: (Screen) -> U
         Modifier.fillMaxWidth().padding(horizontal = C.margin, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Txt("My", 30, C.accent, true)
-        Txt("TV", 30, C.text, true)
+        Txt("MY", 30, C.accent, true)
+        Txt(" TV", 30, C.text, true)
         Spacer(Modifier.width(36.dp))
         // text tabs with a turquoise underline for the active one; they scroll sideways when there are many categories
         val tabs = listOf<Pair<String, Screen>>(
