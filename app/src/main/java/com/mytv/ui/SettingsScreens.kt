@@ -79,37 +79,9 @@ fun SettingsScreen(onVpn: () -> Unit, onPhone: () -> Unit) {
         }
 
         if (tab == "General") {
-            val sctx = androidx.compose.ui.platform.LocalContext.current
-            val scope = androidx.compose.runtime.rememberCoroutineScope()
-            var signed by remember { mutableStateOf(com.mytv.net.YtAuth.signedIn()) }
-            var shown by remember { mutableStateOf<com.mytv.net.YtAuth.Code?>(null) }
-            var msg by remember { mutableStateOf("") }
-            Section("Playback status") { Txt("Bot-check token: " + com.mytv.net.PoToken.note + (com.mytv.net.Extractor.lastResolveNote.takeIf { it.isNotEmpty() }?.let { "\n$it" } ?: "") + (com.mytv.net.Extractor.lastPlayNote.takeIf { it.isNotEmpty() }?.let { "\nLast playback problem: $it" } ?: ""), 15, C.sub) }
-            Section("YouTube sign-in (fixes \"prove you're not a bot\")") {
-                Txt(
-                    if (signed) "Signed in. Videos that YouTube blocks as bot traffic now play through your account (360p)."
-                    else shown?.let { "On your phone or PC open  ${it.url}  and enter the code  ${it.userCode}" }
-                        ?: "Not signed in. A free Google account is enough; the sign-in stays on this TV.",
-                    16, C.sub,
-                )
-                if (msg.isNotEmpty()) Txt(msg, 15, C.sub)
-                if (signed) TvButton("Sign out", { com.mytv.net.YtAuth.signOut(); signed = false; shown = null })
-                else if (shown == null) TvButton("Sign in", {
-                    msg = "Getting a code..."
-                    scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                        try {
-                            val c = com.mytv.net.YtAuth.begin()
-                            shown = c; msg = ""
-                            val end = System.currentTimeMillis() + c.expiresIn * 1000L
-                            while (System.currentTimeMillis() < end && !signed) {
-                                kotlinx.coroutines.delay(c.interval * 1000L)
-                                if (com.mytv.net.YtAuth.poll(c)) signed = true
-                            }
-                            if (!signed) msg = "The code expired. Try again."
-                        } catch (e: Exception) { msg = e.message ?: "Sign-in failed" }
-                        shown = null
-                    }
-                })
+            Section("Playback status") {
+                Txt("Bot-check token: " + com.mytv.net.PoToken.note + (com.mytv.net.Extractor.lastResolveNote.takeIf { it.isNotEmpty() }?.let { "\n$it" } ?: "") + (com.mytv.net.Extractor.lastPlayNote.takeIf { it.isNotEmpty() }?.let { "\nLast playback problem: $it" } ?: ""), 15, C.sub)
+                com.mytv.net.Extractor.logText().takeIf { it.isNotEmpty() }?.let { Txt(it, 13, C.sub) }
             }
         }
 

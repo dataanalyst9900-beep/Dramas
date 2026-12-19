@@ -455,15 +455,17 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
             var failure: Throwable? = null
             val r = try {
                 withContext(Dispatchers.IO) {
-                    // a refused attempt is often momentary: try a few times before giving up
+                    // YouTube sometimes asks a connection to wait. Hammering it makes that last longer, so retries are spaced out
+                    // and the loading screen keeps the person informed instead of showing an error.
                     var last: Throwable? = null
                     var res: Extractor.Resolved? = null
-                    for (a in 0 until 5) {
+                    val pauses = longArrayOf(400, 2500, 6000, 12000, 20000, 30000)
+                    for (a in 0..pauses.size) {
                         try { res = kotlinx.coroutines.runInterruptible { Extractor.resolve(video.id) }; break } catch (e: Throwable) {
                             if (e is kotlinx.coroutines.CancellationException) throw e
                             last = e
                             if (e is org.schabi.newpipe.extractor.exceptions.GeographicRestrictionException || e is org.schabi.newpipe.extractor.exceptions.PrivateContentException) break
-                            if (a < 4) kotlinx.coroutines.delay(200)
+                            if (a < pauses.size) kotlinx.coroutines.delay(if (Extractor.isBotCheck(e)) pauses[a] else minOf(pauses[a], 1500L))
                         }
                     }
                     res ?: throw (last ?: IllegalStateException("No playable stream found"))
@@ -545,6 +547,8 @@ private fun PlayerContent(queue: List<Video>, startIndex: Int, onExit: () -> Uni
                     nativeErr = "YouTube refused the stream (HTTP ${it.responseCode}, client ${it.dataSpec.uri.getQueryParameter("c")})"
                 }
                 com.mytv.net.Extractor.lastPlayNote = nativeErr
+                com.mytv.net.Extractor.forget(video.id)
+                com.mytv.net.Extractor.log("playback: " + nativeErr.take(80))
                 if (nativeErr.contains("403") || nativeErr.contains("refused")) com.mytv.net.PoToken.invalidate()
                 // an expired or refused stream address (403) usually works on a fresh lookup: redo it quietly, twice at most
                 if (autoRetries < 3) { autoRetries++; tryNo++; return }

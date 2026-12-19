@@ -78,7 +78,7 @@ object Extractor {
             c == "IOS" -> "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
             c == "ANDROID" -> "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip"
             c == "ANDROID_VR" -> "com.google.android.apps.youtube.vr.oculus/1.62.27 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
-            c.startsWith("TV") -> YtAuth.TV_UA
+            c.startsWith("TV") -> "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version"
             else -> STREAM_UA
         }
         val h = HashMap<String, String>()
@@ -121,16 +121,44 @@ object Extractor {
         } catch (e: Throwable) { url }
     }
 
+    private class Cached(val r: Resolved, val at: Long)
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, Cached>()
+    private val events = java.util.ArrayDeque<String>()
+
+    /** A short rolling log, shown in Settings so a failure can be understood afterwards. */
+    @Synchronized fun log(msg: String) {
+        val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        events.addFirst("$t  $msg"); while (events.size > 12) events.removeLast()
+    }
+    @Synchronized fun logText(): String = events.joinToString("\n")
+
+    fun isBotCheck(e: Throwable): Boolean {
+        var x: Throwable? = e
+        while (x != null) {
+            if (x is org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException) return true
+            val m = x.message ?: ""
+            if (m.contains("not a bot", true) || m.contains("confirm you", true) || m.contains("HTTP 403") || m.contains("403")) return true
+            x = x.cause
+        }
+        return false
+    }
+
+    /** Throw away a remembered lookup (its address was refused). */
+    fun forget(videoId: String) { cache.remove(videoId) }
+
     /** Blocking; call from a background thread. Throws if nothing playable is found. */
     fun resolve(videoId: String): Resolved {
+        cache[videoId]?.let { if (System.currentTimeMillis() - it.at < 25 * 60_000L) { log("$videoId: reused a recent lookup"); return it.r } }
         try {
             val r = resolveStd(videoId)
             lastResolveNote = "last lookup ok (${r.label})"
+            log("$videoId: ok ${r.label}")
+            cache[videoId] = Cached(r, System.currentTimeMillis())
             return r
         } catch (e: Throwable) {
             lastResolveNote = "last lookup failed: " + explain(e)
-            if (e !is GeographicRestrictionException && e !is PrivateContentException && e !is InterruptedException &&
-                e !is kotlinx.coroutines.CancellationException) PoToken.invalidate()
+            if (e !is InterruptedException && e !is kotlinx.coroutines.CancellationException) log("$videoId: failed, " + explain(e).take(70))
+            if (isBotCheck(e)) PoToken.invalidate()
             throw e
         }
     }

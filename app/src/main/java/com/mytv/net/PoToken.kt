@@ -29,6 +29,7 @@ object PoToken : PoTokenProvider {
     private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
     @Volatile var note = "not used yet"
+    @Volatile private var lastReset = 0L
     private lateinit var app: Context
     private val main = Handler(Looper.getMainLooper())
     private val ids = AtomicInteger()
@@ -112,8 +113,17 @@ async function mint(it,id){
         return txt
     }
 
-    /** A fresh anonymous visitor id from YouTube. */
+    private fun prefs() = app.getSharedPreferences("dramatv", Context.MODE_PRIVATE)
+
+    /** This TV's YouTube visitor id. Kept across restarts like a browser keeps its cookie: a good identity stays good, and a new random one every launch looks like abuse. */
     private fun visitorData(): String {
+        prefs().getString("ytVisitor", null)?.takeIf { it.length > 10 }?.let { return it }
+        val v = freshVisitor()
+        prefs().edit().putString("ytVisitor", v).apply()
+        return v
+    }
+
+    private fun freshVisitor(): String {
         val c = URL("https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false").openConnection() as HttpURLConnection
         c.requestMethod = "POST"; c.connectTimeout = 10000; c.readTimeout = 15000; c.doOutput = true
         c.setRequestProperty("Content-Type", "application/json")
@@ -172,6 +182,10 @@ async function mint(it,id){
 
     /** Throws the current token session away: the next lookup gets a brand-new visitor id and token (a session YouTube tagged as a bot never recovers). */
     @Synchronized fun invalidate() {
+        val now = System.currentTimeMillis()
+        if (now - lastReset < 90_000) return        // never churn identities: that is what gets a connection flagged
+        lastReset = now
+        try { prefs().edit().remove("ytVisitor").apply() } catch (e: Throwable) {}
         session?.let { sx -> main.post { try { sx.web.destroy() } catch (e: Throwable) {} } }
         session = null
         note = "token reset, a fresh one is made on the next video"
@@ -189,7 +203,4 @@ async function mint(it,id){
     }
 
     override fun getWebClientPoToken(videoId: String): PoTokenResult? = result(videoId)
-    override fun getWebEmbedClientPoToken(videoId: String): PoTokenResult? = result(videoId)
-    override fun getAndroidClientPoToken(videoId: String): PoTokenResult? = null
-    override fun getIosClientPoToken(videoId: String): PoTokenResult? = null
 }
