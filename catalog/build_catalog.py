@@ -15,6 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(os.path.dirname(HERE), "catalog.json")
 PREV_URL = os.environ.get("PREV_URL", "")
 MIN_EPISODE_SEC = 30 * 60
+DRAMA_MIN_SEC = 25 * 60
 MAX_DRAMA_SCAN = 9000     # first run: how far back each drama channel is read (later runs only read what is new)
 KEEP_DRAMA = 800          # newest videos kept per drama channel (the apps keep this many)
 FULL = os.environ.get("FULL_SCAN", "") == "1"
@@ -192,8 +193,10 @@ def main():
                     continue            # news: only the live stream, never clips
             elif live:
                 continue
+            if e["cat"] == "Dramas" and dur < DRAMA_MIN_SEC:
+                continue            # dramas: full episodes only (25 minutes or more); no teasers, promos or clips
             series, ep, is_ep, is_teaser = parse(title)
-            short = 0 < dur < MIN_EPISODE_SEC
+            short = 0 < dur < (DRAMA_MIN_SEC if e["cat"] == "Dramas" else MIN_EPISODE_SEC)
             teaser = is_teaser or (short and is_ep)
             episode = is_ep and not short
             if e["cat"] == "Dramas" and not (episode or teaser):
@@ -212,7 +215,7 @@ def main():
             kept += 1
         if e["cat"] == "Dramas":
             got = {o["i"] for o in new_rows}
-            merged = new_rows + [v for v in prev_by_ch.get(cid, []) if v["i"] not in got]
+            merged = new_rows + [v for v in prev_by_ch.get(cid, []) if v["i"] not in got and v.get("d", 0) >= DRAMA_MIN_SEC]
             merged.sort(key=lambda o: o["p"], reverse=True)
             new_rows = merged[:KEEP_DRAMA]
             if rows:

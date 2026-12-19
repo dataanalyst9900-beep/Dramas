@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "23 */3 * * *"
   workflow_dispatch:
+    inputs:
+      full:
+        description: "1 = re-read every drama channel's whole history"
+        required: false
+        default: ""
   push:
     branches: [main]
     paths: ["catalog/**"]
@@ -19,6 +24,7 @@ jobs:
       - name: Build catalog.json
         env:
           YT_API_KEY: ${{ secrets.YT_API_KEY }}
+          FULL_SCAN: ${{ github.event.inputs.full }}
           PREV_URL: https://raw.githubusercontent.com/${{ github.repository }}/data/catalog.json
         run: |
           if [ -z "$YT_API_KEY" ]; then echo "Add the repository secret YT_API_KEY first (Settings > Secrets and variables > Actions)"; exit 1; fi
