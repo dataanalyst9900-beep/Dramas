@@ -19,7 +19,6 @@ class MainActivity : ComponentActivity() {
     @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        com.mytv.net.YtAuth.init(applicationContext)
         com.mytv.net.PoToken.init(applicationContext)
         com.mytv.net.PoToken.warm()
         // keep the last crash so the next launch can show what went wrong
