@@ -498,7 +498,9 @@ object Repo {
     }
 
     private fun refreshChannelNow(ch: Channel, first: Boolean): Int {
-        if (ch.category == "News") {
+        if (ch.category == "News" || Catalog.hasChannel(ch.id)) {
+            // channels in the shared catalogue never touch YouTube from the TV: the catalogue is rebuilt every few hours
+            // on a server, and a TV that scrapes dozens of channel pages at every start looks like a bot to YouTube
             if (Catalog.ensure()) mergeCatalog(ch.id)
             return videos.value.count { it.channelId == ch.id }
         }
